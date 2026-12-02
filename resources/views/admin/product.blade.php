@@ -51,10 +51,10 @@
 
 {{-- Stat Cards --}}
 @php
-    $totalStock = $products->sum('stok');
-    $pendingCount = $products->where('status', 'panding')->count();
-    $acceptedCount = $products->filter(fn($p) => in_array($p->status, ['diterima', 'terimakasih']))->count();
-    $rejectedCount = $products->where('status', 'tolak')->count();
+    $totalProductsCount = $totalProducts ?? ($products instanceof \Illuminate\Pagination\LengthAwarePaginator ? $products->total() : count($products));
+    $pendingCountVal = $pendingCount ?? $products->where('status', 'panding')->count();
+    $acceptedCountVal = $acceptedCount ?? $products->filter(fn($p) => in_array($p->status, ['diterima', 'terimakasih']))->count();
+    $rejectedCountVal = $rejectedCount ?? $products->where('status', 'tolak')->count();
 @endphp
 <div class="row g-4 mb-4">
     <div class="col-md-3 col-sm-6">
@@ -64,7 +64,7 @@
                 <span class="pill success">Total</span>
             </div>
             <div class="stat-label">Total Produk</div>
-            <p class="stat-value">{{ count($products) }}</p>
+            <p class="stat-value">{{ $totalProductsCount }}</p>
         </div>
     </div>
     <div class="col-md-3 col-sm-6">
@@ -74,7 +74,7 @@
                 <span class="pill success">Disetujui</span>
             </div>
             <div class="stat-label">Produk Diterima</div>
-            <p class="stat-value">{{ $acceptedCount }}</p>
+            <p class="stat-value">{{ $acceptedCountVal }}</p>
         </div>
     </div>
     <div class="col-md-3 col-sm-6">
@@ -84,7 +84,7 @@
                 <span class="pill warning">Review</span>
             </div>
             <div class="stat-label">Menunggu (Pending)</div>
-            <p class="stat-value">{{ $pendingCount }}</p>
+            <p class="stat-value">{{ $pendingCountVal }}</p>
         </div>
     </div>
     <div class="col-md-3 col-sm-6">
@@ -94,7 +94,7 @@
                 <span class="pill danger">Ditolak</span>
             </div>
             <div class="stat-label">Produk Ditolak</div>
-            <p class="stat-value">{{ $rejectedCount }}</p>
+            <p class="stat-value">{{ $rejectedCountVal }}</p>
         </div>
     </div>
 </div>
@@ -193,9 +193,15 @@
                                     @csrf
                                     @method('PATCH')
                                     <input type="hidden" name="status" value="tolak">
-                                    <button type="submit" class="btn btn-sm btn-outline-danger me-1" title="Tolak Produk" onclick="return confirm('Apakah Anda yakin ingin menolak produk ini?')">
-                                        <i class="bi bi-x-lg"></i> Tolak
-                                    </button>
+                                    @if(in_array($prod->status, ['diterima', 'terimakasih']))
+                                        <button type="submit" class="btn btn-sm btn-outline-danger me-1" title="Banned Produk" onclick="return confirm('Apakah Anda yakin ingin mem-banned produk ini?')">
+                                            <i class="bi bi-slash-circle"></i> Banned
+                                        </button>
+                                    @else
+                                        <button type="submit" class="btn btn-sm btn-outline-danger me-1" title="Tolak Produk" onclick="return confirm('Apakah Anda yakin ingin menolak produk ini?')">
+                                            <i class="bi bi-x-lg"></i> Tolak
+                                        </button>
+                                    @endif
                                 </form>
                             @endif
 
@@ -262,6 +268,11 @@
                 </tbody>
             </table>
         </div>
+        @if($products->hasPages())
+            <div class="p-3 border-top d-flex justify-content-center">
+                {{ $products->links('pagination::bootstrap-5') }}
+            </div>
+        @endif
     </div>
 </div>
 
@@ -319,8 +330,8 @@
                         <input type="number" name="stok" class="form-control" required min="0" value="1">
                     </div>
                     <div class="col-md-4">
-                        <label class="form-label fw-semibold">Lokasi / Kota <span class="text-danger">*</span></label>
-                        <input type="text" name="lokasi" class="form-control" required placeholder="Contoh: Surabaya">
+                        <label class="form-label fw-semibold">Lokasi Penjual</label>
+                        <input type="text" class="form-control bg-light" readonly value="Mengikuti Profil User" title="Lokasi otomatis mengikuti profil akun user penjual">
                     </div>
                     <div class="col-md-6">
                         <label class="form-label fw-semibold">Status Moderasi</label>
@@ -340,14 +351,11 @@
                         </select>
                     </div>
                     <div class="col-12">
-                        <label class="form-label fw-semibold">Metode Pembayaran yang Diterima</label>
-                        <div class="d-flex flex-wrap gap-3">
-                            @foreach(['Transfer Bank', 'QRIS', 'COD', 'DANA', 'GoPay'] as $pm)
-                                <div class="form-check">
-                                    <input class="form-check-input" type="checkbox" name="payment_methods[]" value="{{ $pm }}" id="add_pm_{{ \Illuminate\Support\Str::slug($pm) }}" {{ in_array($pm, ['Transfer Bank', 'QRIS']) ? 'checked' : '' }}>
-                                    <label class="form-check-label" for="add_pm_{{ \Illuminate\Support\Str::slug($pm) }}">{{ $pm }}</label>
-                                </div>
-                            @endforeach
+                        <div class="alert alert-info py-2 small mb-0 d-flex align-items-center gap-2">
+                            <i class="bi bi-info-circle-fill fs-5"></i>
+                            <div>
+                                <strong>Metode Pembayaran Mengikuti Marketplace:</strong> Pembeli hanya dapat membayar dengan metode yang aktif pada toko/marketplace pemilik produk ini.
+                            </div>
                         </div>
                     </div>
                     <div class="col-12">
@@ -420,8 +428,8 @@
                         <input type="number" id="editProductStok" name="stok" class="form-control" required min="0">
                     </div>
                     <div class="col-md-4">
-                        <label class="form-label fw-semibold">Lokasi <span class="text-danger">*</span></label>
-                        <input type="text" id="editProductLokasi" name="lokasi" class="form-control" required>
+                        <label class="form-label fw-semibold">Lokasi Penjual</label>
+                        <input type="text" id="editProductLokasi" class="form-control bg-light" readonly title="Lokasi otomatis mengikuti profil akun user penjual">
                     </div>
                     <div class="col-md-6">
                         <label class="form-label fw-semibold">Status Moderasi</label>
@@ -441,14 +449,11 @@
                         </select>
                     </div>
                     <div class="col-12">
-                        <label class="form-label fw-semibold">Metode Pembayaran</label>
-                        <div class="d-flex flex-wrap gap-3" id="editPaymentMethodsContainer">
-                            @foreach(['Transfer Bank', 'QRIS', 'COD', 'DANA', 'GoPay'] as $pm)
-                                <div class="form-check">
-                                    <input class="form-check-input edit-pm-checkbox" type="checkbox" name="payment_methods[]" value="{{ $pm }}" id="edit_pm_{{ \Illuminate\Support\Str::slug($pm) }}">
-                                    <label class="form-check-label" for="edit_pm_{{ \Illuminate\Support\Str::slug($pm) }}">{{ $pm }}</label>
-                                </div>
-                            @endforeach
+                        <div class="alert alert-info py-2 small mb-0 d-flex align-items-center gap-2">
+                            <i class="bi bi-info-circle-fill fs-5"></i>
+                            <div>
+                                <strong>Metode Pembayaran Mengikuti Marketplace:</strong> Pembeli hanya dapat membayar dengan metode yang aktif pada toko/marketplace pemilik produk ini.
+                            </div>
                         </div>
                     </div>
                     <div class="col-12">
@@ -559,12 +564,6 @@
                 document.getElementById('editProductStatus').value = this.dataset.status || 'panding';
                 document.getElementById('editProductIdMarketplace').value = this.dataset.idMarketplace || '';
                 document.getElementById('editProductDeskripsi').value = this.dataset.deskripsi || '';
-
-                // Reset & centang checkbox payment methods
-                const payments = JSON.parse(this.dataset.payments || '[]');
-                document.querySelectorAll('.edit-pm-checkbox').forEach(cb => {
-                    cb.checked = payments.includes(cb.value);
-                });
             });
         });
 

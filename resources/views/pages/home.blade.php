@@ -81,7 +81,7 @@
                                 <div class="mt-auto pt-2 border-top">
                                     <div class="text-muted">
                                         <span class="d-inline-flex align-items-center justify-content-center rounded bg-light text-muted me-1" style="width: 24px; height: 24px;"><i class="bi bi-geo-alt" aria-hidden="true"></i></span>
-                                        <span>{{ $evt->kota }}</span>
+                                        <span>{{ $evt->kota?->kota ?? $evt->kota }}{{ $evt->provinsi ? ', ' . ($evt->provinsi?->provinsi ?? $evt->provinsi) : '' }}</span>
                                     </div>
                                 </div>
                             </div>
@@ -129,7 +129,7 @@
                                 <div class="mt-auto pt-2 border-top">
                                     <div class="text-muted">
                                         <span class="d-inline-flex align-items-center justify-content-center rounded bg-light text-muted me-1" style="width: 24px; height: 24px;"><i class="bi bi-geo-alt" aria-hidden="true"></i></span>
-                                        <span>{{ $evt->kota }}</span>
+                                        <span>{{ $evt->kota?->kota ?? $evt->kota }}{{ $evt->provinsi ? ', ' . ($evt->provinsi?->provinsi ?? $evt->provinsi) : '' }}</span>
                                     </div>
                                 </div>
                             </div>
@@ -196,7 +196,7 @@
                                 <ul class="list-unstyled small mb-0">
                                     <li class="mb-1">
                                         <span class="d-inline-flex align-items-center justify-content-center rounded bg-light text-muted me-1" style="width: 24px; height: 24px;"><i class="bi bi-geo-alt" aria-hidden="true"></i></span>
-                                        <span class="text-muted">{{ $club->city}}</span>
+                                        <span class="text-muted">{{ $club->kota?->kota ?? $club->city }}</span>
                                     </li>
                                     <li>
                                         <span class="d-inline-flex align-items-center justify-content-center rounded bg-light text-muted me-1" style="width: 24px; height: 24px;"><i class="bi bi-building" aria-hidden="true"></i></span>
@@ -237,7 +237,7 @@
                                 <ul class="list-unstyled small mb-0">
                                     <li class="mb-1">
                                         <span class="d-inline-flex align-items-center justify-content-center rounded bg-light text-muted me-1" style="width: 24px; height: 24px;"><i class="bi bi-geo-alt" aria-hidden="true"></i></span>
-                                        <span class="text-muted">{{ $market->user?->city ?? 'Indonesia' }}</span>
+                                        <span class="text-muted">{{ $market->user?->kota?->kota ?? ($market->user?->city ?? 'Indonesia') }}</span>
                                     </li>
                                     <li>
                                         <span class="d-inline-flex align-items-center justify-content-center rounded bg-light text-muted me-1" style="width: 24px; height: 24px;"><i class="bi bi-shop" aria-hidden="true"></i></span>

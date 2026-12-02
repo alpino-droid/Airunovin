@@ -58,7 +58,7 @@
                 <span class="pill success">Aktif</span>
             </div>
             <div class="stat-label">{{ __('Total Club') }}</div>
-            <p class="stat-value">{{ count($clubs) }}</p>
+            <p class="stat-value">{{ $totalClubs ?? ($clubs instanceof \Illuminate\Pagination\LengthAwarePaginator ? $clubs->total() : count($clubs)) }}</p>
         </div>
     </div>
     <div class="col-md-3 col-sm-6">
@@ -68,7 +68,7 @@
                 <span class="pill success">100%</span>
             </div>
             <div class="stat-label">Club Terdaftar</div>
-            <p class="stat-value">{{ count($clubs) }}</p>
+            <p class="stat-value">{{ $totalClubs ?? ($clubs instanceof \Illuminate\Pagination\LengthAwarePaginator ? $clubs->total() : count($clubs)) }}</p>
         </div>
     </div>
     <div class="col-md-3 col-sm-6">
@@ -182,9 +182,15 @@
                                     @csrf
                                     @method('PATCH')
                                     <input type="hidden" name="status" value="tolak">
-                                    <button type="submit" class="btn btn-sm btn-outline-danger me-1" title="Tolak Club" onclick="return confirm('Apakah Anda yakin ingin menolak club ini?')">
-                                        <i class="bi bi-x-lg"></i> Tolak
-                                    </button>
+                                    @if(in_array($club->status, ['diterima', 'terimakasih']))
+                                        <button type="submit" class="btn btn-sm btn-outline-danger me-1" title="Banned Club" onclick="return confirm('Apakah Anda yakin ingin mem-banned club ini?')">
+                                            <i class="bi bi-slash-circle"></i> Banned
+                                        </button>
+                                    @else
+                                        <button type="submit" class="btn btn-sm btn-outline-danger me-1" title="Tolak Club" onclick="return confirm('Apakah Anda yakin ingin menolak club ini?')">
+                                            <i class="bi bi-x-lg"></i> Tolak
+                                        </button>
+                                    @endif
                                 </form>
                             @endif
 
@@ -209,7 +215,8 @@
                                     data-nama="{{ $club->nama }}"
                                     data-induk="{{ $club->induk_organisasi }}"
                                     data-id-provinsi="{{ $club->id_provinsi }}"
-                                    data-city="{{ $club->city }}"
+                                    data-id-kota="{{ $club->id_kota }}"
+                                    data-city="{{ $club->kota?->kota ?? $club->city }}"
                                     data-status="{{ $club->status }}"
                                     data-gform="{{ $club->gform_link }}"
                                     data-deskripsi="{{ $club->deskripsi }}"
@@ -237,6 +244,11 @@
                 </tbody>
             </table>
         </div>
+        @if($clubs->hasPages())
+            <div class="p-3 border-top d-flex justify-content-center">
+                {{ $clubs->links('pagination::bootstrap-5') }}
+            </div>
+        @endif
     </div>
 </div>
 
@@ -267,7 +279,7 @@
                     </div>
                     <div class="col-md-6">
                         <label class="form-label fw-semibold">Provinsi <span class="text-danger">*</span></label>
-                        <select name="id_provinsi" class="form-select" required>
+                        <select name="id_provinsi" id="createClubProvinsi" class="form-select" required>
                             <option value="">Pilih Provinsi...</option>
                             @foreach($provinsi as $prov)
                                 <option value="{{ $prov->id }}">{{ $prov->provinsi }}</option>
@@ -276,7 +288,12 @@
                     </div>
                     <div class="col-md-6">
                         <label class="form-label fw-semibold">Kota / Daerah <span class="text-danger">*</span></label>
-                        <input type="text" name="city" class="form-control" required placeholder="Contoh: Jakarta Selatan">
+                        <select name="id_kota" id="createClubCity" class="form-select" required>
+                            <option value="">Pilih Kota / Daerah...</option>
+                            @foreach($allKota ?? [] as $k)
+                                <option value="{{ $k->id }}" data-provinsi="{{ $k->id_provinsi }}" data-kota="{{ $k->kota }}">{{ $k->kota }}</option>
+                            @endforeach
+                        </select>
                     </div>
                     <div class="col-md-6">
                         <label class="form-label fw-semibold">Status Moderasi</label>
@@ -342,7 +359,12 @@
                     </div>
                     <div class="col-md-6">
                         <label class="form-label fw-semibold">Kota / Daerah <span class="text-danger">*</span></label>
-                        <input type="text" id="editClubCity" name="city" class="form-control" required>
+                        <select id="editClubCity" name="id_kota" class="form-select" required>
+                            <option value="">Pilih Kota / Daerah...</option>
+                            @foreach($allKota ?? [] as $k)
+                                <option value="{{ $k->id }}" data-provinsi="{{ $k->id_provinsi }}" data-kota="{{ $k->kota }}">{{ $k->kota }}</option>
+                            @endforeach
+                        </select>
                     </div>
                     <div class="col-md-6">
                         <label class="form-label fw-semibold">Status Moderasi</label>
@@ -435,6 +457,35 @@
 @push('scripts')
 <script>
     document.addEventListener('DOMContentLoaded', function () {
+        // 0. Dynamic filter Kota per Provinsi
+        function bindProvCity(provSelectId, citySelectId) {
+            const pSel = document.getElementById(provSelectId);
+            const cSel = document.getElementById(citySelectId);
+            if (!pSel || !cSel) return () => {};
+            const allOpts = Array.from(cSel.querySelectorAll('option')).filter(o => o.value !== '');
+
+            function filter(selectedVal = null) {
+                const provId = pSel.value;
+                const activeVal = selectedVal !== null ? selectedVal : cSel.value;
+                cSel.innerHTML = '<option value="">Pilih Kota / Daerah...</option>';
+                allOpts.forEach(opt => {
+                    if (!provId || opt.dataset.provinsi === provId) {
+                        const clone = opt.cloneNode(true);
+                        if (clone.value === String(activeVal) || clone.dataset.kota === String(activeVal) || clone.textContent.trim() === String(activeVal)) {
+                            clone.selected = true;
+                        }
+                        cSel.appendChild(clone);
+                    }
+                });
+            }
+
+            pSel.addEventListener('change', () => filter());
+            return filter;
+        }
+
+        const filterCreateClubCity = bindProvCity('createClubProvinsi', 'createClubCity');
+        const filterEditClubCity = bindProvCity('editClubProvinsi', 'editClubCity');
+
         // 1. Tangani pengisian data Modal Edit Club
         const formEditClub = document.getElementById('formEditClub');
         document.querySelectorAll('.btn-edit-club').forEach(btn => {
@@ -444,8 +495,12 @@
 
                 document.getElementById('editClubNama').value = this.dataset.nama || '';
                 document.getElementById('editClubInduk').value = this.dataset.induk || '';
-                document.getElementById('editClubProvinsi').value = this.dataset.idProvinsi || '';
-                document.getElementById('editClubCity').value = this.dataset.city || '';
+                
+                const provId = this.dataset.idProvinsi || '';
+                const cityVal = this.dataset.idKota || this.dataset.city || '';
+                document.getElementById('editClubProvinsi').value = provId;
+                filterEditClubCity(cityVal);
+
                 document.getElementById('editClubStatus').value = this.dataset.status || 'panding';
                 document.getElementById('editClubGform').value = this.dataset.gform || '';
                 document.getElementById('editClubDeskripsi').value = this.dataset.deskripsi || '';

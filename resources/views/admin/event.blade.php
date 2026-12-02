@@ -52,9 +52,10 @@
 {{-- Stat Cards --}}
 @php
     $today = \Carbon\Carbon::today()->toDateString();
-    $upcomingCount = $events->where('tanggal', '>=', $today)->count();
-    $pastCount = $events->where('tanggal', '<', $today)->count();
-    $uniqueCities = $events->pluck('kota')->filter()->unique()->count();
+    $totalEventsCount = $totalEvents ?? ($events instanceof \Illuminate\Pagination\LengthAwarePaginator ? $events->total() : count($events));
+    $upcomingCountVal = $upcomingCount ?? $events->where('tanggal', '>=', $today)->count();
+    $pastCountVal = $pastCount ?? $events->where('tanggal', '<', $today)->count();
+    $uniqueCitiesVal = $uniqueCities ?? $events->pluck('kota')->filter()->unique()->count();
 @endphp
 <div class="row g-4 mb-4">
     <div class="col-md-3 col-sm-6">
@@ -64,7 +65,7 @@
                 <span class="pill success">Total</span>
             </div>
             <div class="stat-label">Total Event</div>
-            <p class="stat-value">{{ count($events) }}</p>
+            <p class="stat-value">{{ $totalEventsCount }}</p>
         </div>
     </div>
     <div class="col-md-3 col-sm-6">
@@ -74,7 +75,7 @@
                 <span class="pill success">Aktif</span>
             </div>
             <div class="stat-label">Mendatang</div>
-            <p class="stat-value">{{ $upcomingCount }}</p>
+            <p class="stat-value">{{ $upcomingCountVal }}</p>
         </div>
     </div>
     <div class="col-md-3 col-sm-6">
@@ -84,7 +85,7 @@
                 <span class="pill warning">Selesai</span>
             </div>
             <div class="stat-label">Terlaksana</div>
-            <p class="stat-value">{{ $pastCount }}</p>
+            <p class="stat-value">{{ $pastCountVal }}</p>
         </div>
     </div>
     <div class="col-md-3 col-sm-6">
@@ -94,7 +95,7 @@
                 <span class="pill success">Wilayah</span>
             </div>
             <div class="stat-label">Kota Pelaksana</div>
-            <p class="stat-value">{{ $uniqueCities }}</p>
+            <p class="stat-value">{{ $uniqueCitiesVal }}</p>
         </div>
     </div>
 </div>
@@ -113,7 +114,7 @@
                         <th style="width: 60px;">Poster</th>
                         <th>Nama Event</th>
                         <th>Penyelenggara</th>
-                        <th>Lokasi & Kota</th>
+                        <th>Kota & Provinsi</th>
                         <th>Tanggal</th>
                         <th>HTM</th>
                         <th>Status</th>
@@ -154,8 +155,8 @@
                             <span class="text-dark">{{ $evt->penyelenggara }}</span>
                         </td>
                         <td>
-                            <div>{{ $evt->kota }}</div>
-                            <small class="text-muted">{{ $evt->lokasi ?: $provNama }}</small>
+                            <div class="fw-semibold text-dark">{{ $evt->kota ?: '-' }}</div>
+                            <small class="text-muted">{{ $provNama }}</small>
                         </td>
                         <td>
                             <div>{{ $evt->tanggal ? \Carbon\Carbon::parse($evt->tanggal)->translatedFormat('d M Y') : '-' }}</div>
@@ -200,9 +201,15 @@
                                     @csrf
                                     @method('PATCH')
                                     <input type="hidden" name="status" value="tolak">
-                                    <button type="submit" class="btn btn-sm btn-outline-danger me-1" title="Tolak Event" onclick="return confirm('Apakah Anda yakin ingin menolak event ini?')">
-                                        <i class="bi bi-x-lg"></i> Tolak
-                                    </button>
+                                    @if(in_array($evt->status, ['diterima', 'terimakasih']))
+                                        <button type="submit" class="btn btn-sm btn-outline-danger me-1" title="Banned Event" onclick="return confirm('Apakah Anda yakin ingin mem-banned event ini?')">
+                                            <i class="bi bi-slash-circle"></i> Banned
+                                        </button>
+                                    @else
+                                        <button type="submit" class="btn btn-sm btn-outline-danger me-1" title="Tolak Event" onclick="return confirm('Apakah Anda yakin ingin menolak event ini?')">
+                                            <i class="bi bi-x-lg"></i> Tolak
+                                        </button>
+                                    @endif
                                 </form>
                             @endif
 
@@ -218,6 +225,7 @@
                                      data-htm="{{ $evt->htm !== null && $evt->htm > 0 ? 'Rp ' . number_format($evt->htm, 0, ',', '.') : 'Gratis' }}"
                                      data-kelas="{{ $evt->kelasPertandingan ?? '-' }}"
                                      data-sumber="{{ $evt->sumber ?? '-' }}"
+                                     data-gform="{{ $evt->gform_link ?? '-' }}"
                                      data-deskripsi="{{ $evt->deskripsi ?? 'Tidak ada deskripsi.' }}"
                                      data-posters='{{ $postersJson }}'
                                      title="Detail Event">
@@ -232,9 +240,11 @@
                                      data-penyelenggara="{{ $evt->penyelenggara }}"
                                      data-lokasi="{{ $evt->lokasi }}"
                                      data-id-provinsi="{{ $evt->id_provinsi }}"
+                                     data-id-kota="{{ $evt->id_kota }}"
                                      data-kota="{{ $evt->kota }}"
                                      data-status="{{ $evt->status }}"
                                      data-sumber="{{ $evt->sumber }}"
+                                     data-gform="{{ $evt->gform_link }}"
                                      data-htm="{{ $evt->htm }}"
                                      data-kelas="{{ $evt->kelasPertandingan }}"
                                      data-deskripsi="{{ $evt->deskripsi }}"
@@ -262,6 +272,11 @@
                 </tbody>
             </table>
         </div>
+        @if($events->hasPages())
+            <div class="p-3 border-top d-flex justify-content-center">
+                {{ $events->links('pagination::bootstrap-5') }}
+            </div>
+        @endif
     </div>
 </div>
 
@@ -295,8 +310,8 @@
                         <input type="text" name="penyelenggara" class="form-control" required placeholder="Contoh: Komunitas Airsoft Surabaya">
                     </div>
                     <div class="col-md-6">
-                        <label class="form-label fw-semibold">Provinsi</label>
-                        <select name="id_provinsi" class="form-select">
+                        <label class="form-label fw-semibold">Provinsi <span class="text-danger">*</span></label>
+                        <select name="id_provinsi" id="createEventProvinsi" class="form-select" required>
                             <option value="">Pilih Provinsi...</option>
                             @foreach($provinsi as $prov)
                                 <option value="{{ $prov->id }}">{{ $prov->provinsi }}</option>
@@ -305,7 +320,12 @@
                     </div>
                     <div class="col-md-6">
                         <label class="form-label fw-semibold">Kota <span class="text-danger">*</span></label>
-                        <input type="text" name="kota" class="form-control" required placeholder="Contoh: Surabaya">
+                        <select name="id_kota" id="createEventKota" class="form-select" required>
+                            <option value="">Pilih Kota...</option>
+                            @foreach($allKota ?? [] as $k)
+                                <option value="{{ $k->id }}" data-provinsi="{{ $k->id_provinsi }}">{{ $k->kota }}</option>
+                            @endforeach
+                        </select>
                     </div>
                     <div class="col-md-6">
                         <label class="form-label fw-semibold">Lokasi / Arena Lengkap</label>
@@ -328,8 +348,12 @@
                         </select>
                     </div>
                     <div class="col-md-6">
-                        <label class="form-label fw-semibold">Sumber / Link Pendaftaran</label>
-                        <input type="url" name="sumber" class="form-control" placeholder="https://forms.gle/... atau https://instagram.com/...">
+                        <label class="form-label fw-semibold">Sumber Informasi</label>
+                        <input type="url" name="sumber" class="form-control" placeholder="https://instagram.com/... atau info lainnya">
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label fw-semibold">Link Formulir Pendaftaran (Google Form)</label>
+                        <input type="url" name="gform_link" class="form-control" placeholder="https://forms.gle/...">
                     </div>
                     <div class="col-12">
                         <label class="form-label fw-semibold">Deskripsi Event</label>
@@ -377,8 +401,8 @@
                         <input type="text" id="editEventPenyelenggara" name="penyelenggara" class="form-control" required>
                     </div>
                     <div class="col-md-6">
-                        <label class="form-label fw-semibold">Provinsi</label>
-                        <select id="editEventProvinsi" name="id_provinsi" class="form-select">
+                        <label class="form-label fw-semibold">Provinsi <span class="text-danger">*</span></label>
+                        <select id="editEventProvinsi" name="id_provinsi" class="form-select" required>
                             <option value="">Pilih Provinsi...</option>
                             @foreach($provinsi as $prov)
                                 <option value="{{ $prov->id }}">{{ $prov->provinsi }}</option>
@@ -387,7 +411,12 @@
                     </div>
                     <div class="col-md-6">
                         <label class="form-label fw-semibold">Kota <span class="text-danger">*</span></label>
-                        <input type="text" id="editEventKota" name="kota" class="form-control" required>
+                        <select id="editEventKota" name="id_kota" class="form-select" required>
+                            <option value="">Pilih Kota...</option>
+                            @foreach($allKota ?? [] as $k)
+                                <option value="{{ $k->id }}" data-provinsi="{{ $k->id_provinsi }}">{{ $k->kota }}</option>
+                            @endforeach
+                        </select>
                     </div>
                     <div class="col-md-6">
                         <label class="form-label fw-semibold">Lokasi Lengkap</label>
@@ -410,8 +439,12 @@
                         </select>
                     </div>
                     <div class="col-md-6">
-                        <label class="form-label fw-semibold">Sumber / Link Pendaftaran</label>
+                        <label class="form-label fw-semibold">Sumber Informasi</label>
                         <input type="url" id="editEventSumber" name="sumber" class="form-control">
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label fw-semibold">Link Formulir Pendaftaran (Google Form)</label>
+                        <input type="url" id="editEventGform" name="gform_link" class="form-control" placeholder="https://forms.gle/...">
                     </div>
                     <div class="col-12">
                         <label class="form-label fw-semibold">Deskripsi</label>
@@ -485,7 +518,13 @@
                                     <td id="detailEventStatus">-</td>
                                 </tr>
                                 <tr>
-                                    <td class="text-muted">Link Registrasi</td>
+                                    <td class="text-muted">Link Pendaftaran (GForm)</td>
+                                    <td>
+                                        <a id="detailEventGform" href="#" target="_blank" rel="noopener noreferrer" class="text-break">-</a>
+                                    </td>
+                                </tr>
+                                <tr>
+                                    <td class="text-muted">Sumber Informasi</td>
                                     <td>
                                         <a id="detailEventSumber" href="#" target="_blank" rel="noopener noreferrer" class="text-break">-</a>
                                     </td>
@@ -510,6 +549,35 @@
 @push('scripts')
 <script>
     document.addEventListener('DOMContentLoaded', function () {
+        // 0. Dynamic filter Kota per Provinsi
+        function bindProvKota(provSelectId, kotaSelectId) {
+            const pSel = document.getElementById(provSelectId);
+            const kSel = document.getElementById(kotaSelectId);
+            if (!pSel || !kSel) return () => {};
+            const allOpts = Array.from(kSel.querySelectorAll('option')).filter(o => o.value !== '');
+
+            function filter(selectedVal = null) {
+                const provId = pSel.value;
+                const activeVal = selectedVal !== null ? selectedVal : kSel.value;
+                kSel.innerHTML = '<option value="">Pilih Kota...</option>';
+                allOpts.forEach(opt => {
+                    if (!provId || opt.dataset.provinsi === provId) {
+                        const clone = opt.cloneNode(true);
+                        if (clone.value === String(activeVal)) {
+                            clone.selected = true;
+                        }
+                        kSel.appendChild(clone);
+                    }
+                });
+            }
+
+            pSel.addEventListener('change', () => filter());
+            return filter;
+        }
+
+        const filterCreateKota = bindProvKota('createEventProvinsi', 'createEventKota');
+        const filterEditKota = bindProvKota('editEventProvinsi', 'editEventKota');
+
         // 1. Tangani pengisian data Modal Edit Event
         const formEditEvent = document.getElementById('formEditEvent');
         document.querySelectorAll('.btn-edit-event').forEach(btn => {
@@ -521,10 +589,15 @@
                 document.getElementById('editEventTanggal').value = this.dataset.tanggal || '';
                 document.getElementById('editEventPenyelenggara').value = this.dataset.penyelenggara || '';
                 document.getElementById('editEventLokasi').value = this.dataset.lokasi || '';
-                document.getElementById('editEventProvinsi').value = this.dataset.idProvinsi || '';
-                document.getElementById('editEventKota').value = this.dataset.kota || '';
+                
+                const provId = this.dataset.idProvinsi || '';
+                const kotaId = this.dataset.idKota || '';
+                document.getElementById('editEventProvinsi').value = provId;
+                filterEditKota(kotaId);
+
                 document.getElementById('editEventStatus').value = this.dataset.status || 'panding';
                 document.getElementById('editEventSumber').value = this.dataset.sumber || '';
+                document.getElementById('editEventGform').value = this.dataset.gform || '';
                 document.getElementById('editEventHtm').value = this.dataset.htm || '';
                 document.getElementById('editEventKelas').value = this.dataset.kelas || '';
                 document.getElementById('editEventDeskripsi').value = this.dataset.deskripsi || '';
@@ -550,6 +623,17 @@
                     statusBadge = '<span class="pill danger">Ditolak</span>';
                 }
                 document.getElementById('detailEventStatus').innerHTML = statusBadge;
+
+                const gform = this.dataset.gform;
+                const gformLink = document.getElementById('detailEventGform');
+                if (gform && gform !== '-') {
+                    gformLink.href = gform;
+                    gformLink.textContent = gform;
+                    gformLink.style.display = 'inline';
+                } else {
+                    gformLink.textContent = '-';
+                    gformLink.removeAttribute('href');
+                }
 
                 const sumber = this.dataset.sumber;
                 const sumberLink = document.getElementById('detailEventSumber');

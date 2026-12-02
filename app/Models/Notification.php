@@ -3,12 +3,13 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\MassPrunable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class Notification extends Model
 {
-    use HasFactory;
+    use HasFactory, MassPrunable;
 
     protected $table = 'site_notifications';
 
@@ -71,6 +72,30 @@ class Notification extends Model
         }
 
         return true;
+    }
+
+    /**
+     * Tentukan query model yang dapat dipruning otomatis.
+     * Notifikasi yang sudah dibaca lebih dari 1 minggu (7 hari) yang lalu akan dihapus.
+     */
+    public function prunable()
+    {
+        return static::whereNotNull('read_at')
+            ->where('read_at', '<=', now()->subDays(7));
+    }
+
+    /**
+     * Hapus langsung dari database notifikasi yang sudah dibaca lebih dari 1 minggu (7 hari) yang lalu.
+     */
+    public static function pruneReadOlderThanOneWeek(): int
+    {
+        try {
+            return (int) static::whereNotNull('read_at')
+                ->where('read_at', '<=', now()->subDays(7))
+                ->delete();
+        } catch (\Throwable $e) {
+            return 0;
+        }
     }
 
     public function getTypeBadgeClassAttribute(): string

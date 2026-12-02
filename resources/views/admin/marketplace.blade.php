@@ -51,10 +51,10 @@
 
 {{-- Stat Cards --}}
 @php
-    $totalStores = count($marketplaces);
-    $pendingStores = $marketplaces->where('status', 'panding')->count();
-    $acceptedStores = $marketplaces->filter(fn($m) => in_array($m->status, ['diterima', 'terimakasih']))->count();
-    $rejectedStores = $marketplaces->where('status', 'tolak')->count();
+    $totalStoresCount = $totalStores ?? ($marketplaces instanceof \Illuminate\Pagination\LengthAwarePaginator ? $marketplaces->total() : count($marketplaces));
+    $pendingStoresCount = $pendingStores ?? $marketplaces->where('status', 'panding')->count();
+    $acceptedStoresCount = $acceptedStores ?? $marketplaces->filter(fn($m) => in_array($m->status, ['diterima', 'terimakasih']))->count();
+    $rejectedStoresCount = $rejectedStores ?? $marketplaces->where('status', 'tolak')->count();
 @endphp
 <div class="row g-4 mb-4">
     <div class="col-md-3 col-sm-6">
@@ -64,7 +64,7 @@
                 <span class="pill success">Total</span>
             </div>
             <div class="stat-label">Total Toko</div>
-            <p class="stat-value">{{ $totalStores }}</p>
+            <p class="stat-value">{{ $totalStoresCount }}</p>
         </div>
     </div>
     <div class="col-md-3 col-sm-6">
@@ -74,7 +74,7 @@
                 <span class="pill success">Aktif</span>
             </div>
             <div class="stat-label">Toko Disetujui</div>
-            <p class="stat-value">{{ $acceptedStores }}</p>
+            <p class="stat-value">{{ $acceptedStoresCount }}</p>
         </div>
     </div>
     <div class="col-md-3 col-sm-6">
@@ -84,7 +84,7 @@
                 <span class="pill warning">Review</span>
             </div>
             <div class="stat-label">Menunggu (Pending)</div>
-            <p class="stat-value">{{ $pendingStores }}</p>
+            <p class="stat-value">{{ $pendingStoresCount }}</p>
         </div>
     </div>
     <div class="col-md-3 col-sm-6">
@@ -94,7 +94,7 @@
                 <span class="pill danger">Ditolak</span>
             </div>
             <div class="stat-label">Toko Ditolak</div>
-            <p class="stat-value">{{ $rejectedStores }}</p>
+            <p class="stat-value">{{ $rejectedStoresCount }}</p>
         </div>
     </div>
 </div>
@@ -115,6 +115,7 @@
                         <th>Pemilik Akun</th>
                         <th>Kontak / No HP</th>
                         <th>Total Produk</th>
+                        <th>Metode Bayar</th>
                         <th>Status</th>
                         <th>Terdaftar</th>
                         <th class="text-end" style="min-width: 250px;">Aksi & Moderasi</th>
@@ -150,6 +151,13 @@
                             <span class="badge text-bg-secondary">{{ $m->products_count ?? 0 }} produk</span>
                         </td>
                         <td>
+                            <div class="d-flex flex-wrap gap-1" style="max-width: 170px;">
+                                @foreach($m->payment_methods as $pm)
+                                    <span class="badge bg-light text-dark border px-2 py-1" style="font-size: 0.72rem;">{{ $pm }}</span>
+                                @endforeach
+                            </div>
+                        </td>
+                        <td>
                             @if($m->status === 'diterima' || $m->status === 'terimakasih')
                                 <span class="pill success">Diterima</span>
                             @elseif($m->status === 'tolak')
@@ -179,9 +187,15 @@
                                     @csrf
                                     @method('PATCH')
                                     <input type="hidden" name="status" value="tolak">
-                                    <button type="submit" class="btn btn-sm btn-outline-danger me-1" title="Tolak Toko" onclick="return confirm('Apakah Anda yakin ingin menolak toko ini?')">
-                                        <i class="bi bi-x-lg"></i> Tolak
-                                    </button>
+                                    @if(in_array($m->status, ['diterima', 'terimakasih']))
+                                        <button type="submit" class="btn btn-sm btn-outline-danger me-1" title="Banned Toko" onclick="return confirm('Apakah Anda yakin ingin mem-banned toko ini?')">
+                                            <i class="bi bi-slash-circle"></i> Banned
+                                        </button>
+                                    @else
+                                        <button type="submit" class="btn btn-sm btn-outline-danger me-1" title="Tolak Toko" onclick="return confirm('Apakah Anda yakin ingin menolak toko ini?')">
+                                            <i class="bi bi-x-lg"></i> Tolak
+                                        </button>
+                                    @endif
                                 </form>
                             @endif
 
@@ -195,6 +209,7 @@
                                     data-produk-count="{{ $m->products_count ?? 0 }}"
                                     data-deskripsi="{{ $m->deskripsi ?? 'Tidak ada deskripsi.' }}"
                                     data-logo="{{ $logoUrl }}"
+                                    data-payments='@json($m->payment_methods)'
                                     data-terdaftar="{{ $m->created_at ? $m->created_at->translatedFormat('d F Y') : '-' }}"
                                     title="Detail Toko">
                                 <i class="bi bi-eye"></i>
@@ -207,6 +222,7 @@
                                     data-id-user="{{ $m->id_user }}"
                                     data-status="{{ $m->status }}"
                                     data-deskripsi="{{ $m->deskripsi }}"
+                                    data-payments='@json($m->payment_methods)'
                                     title="Edit Toko">
                                 <i class="bi bi-pencil"></i>
                             </button>
@@ -231,6 +247,11 @@
                 </tbody>
             </table>
         </div>
+        @if($marketplaces->hasPages())
+            <div class="p-3 border-top d-flex justify-content-center">
+                {{ $marketplaces->links('pagination::bootstrap-5') }}
+            </div>
+        @endif
     </div>
 </div>
 
@@ -279,7 +300,19 @@
                     </div>
                     <div class="col-12">
                         <label class="form-label fw-semibold">Deskripsi Toko</label>
-                        <textarea name="deskripsi" class="form-control" rows="4" placeholder="Ceritakan profil toko, spesialisasi unit, garansi, atau kebijakan toko..."></textarea>
+                        <textarea name="deskripsi" class="form-control" rows="3" placeholder="Ceritakan profil toko, spesialisasi unit, garansi, atau kebijakan toko..."></textarea>
+                    </div>
+                    <div class="col-12">
+                        <label class="form-label fw-semibold">Metode Pembayaran yang Diterima Toko</label>
+                        <div class="d-flex flex-wrap gap-3">
+                            @foreach(['Transfer Bank', 'QRIS', 'COD', 'DANA', 'GoPay'] as $pm)
+                                <div class="form-check">
+                                    <input class="form-check-input" type="checkbox" name="payment_methods[]" value="{{ $pm }}" id="admin_add_m_pm_{{ \Illuminate\Support\Str::slug($pm) }}" checked>
+                                    <label class="form-check-label small" for="admin_add_m_pm_{{ \Illuminate\Support\Str::slug($pm) }}">{{ $pm }}</label>
+                                </div>
+                            @endforeach
+                        </div>
+                        <div class="form-text">Semua produk di toko ini akan otomatis mengikuti metode yang dicentang.</div>
                     </div>
                 </div>
                 <div class="modal-footer">
@@ -333,7 +366,19 @@
                     </div>
                     <div class="col-12">
                         <label class="form-label fw-semibold">Deskripsi Toko</label>
-                        <textarea id="editMarketplaceDeskripsi" name="deskripsi" class="form-control" rows="4"></textarea>
+                        <textarea id="editMarketplaceDeskripsi" name="deskripsi" class="form-control" rows="3"></textarea>
+                    </div>
+                    <div class="col-12">
+                        <label class="form-label fw-semibold">Metode Pembayaran yang Diterima Toko</label>
+                        <div class="d-flex flex-wrap gap-3" id="editMarketplacePaymentsContainer">
+                            @foreach(['Transfer Bank', 'QRIS', 'COD', 'DANA', 'GoPay'] as $pm)
+                                <div class="form-check">
+                                    <input class="form-check-input edit-m-pm-checkbox" type="checkbox" name="payment_methods[]" value="{{ $pm }}" id="admin_edit_m_pm_{{ \Illuminate\Support\Str::slug($pm) }}">
+                                    <label class="form-check-label small" for="admin_edit_m_pm_{{ \Illuminate\Support\Str::slug($pm) }}">{{ $pm }}</label>
+                                </div>
+                            @endforeach
+                        </div>
+                        <div class="form-text">Semua produk di toko ini akan otomatis mengikuti metode yang dicentang.</div>
                     </div>
                 </div>
                 <div class="modal-footer">
@@ -386,6 +431,10 @@
                             <td id="detailMarketplaceStatus">-</td>
                         </tr>
                         <tr>
+                            <td class="text-muted">Metode Bayar</td>
+                            <td id="detailMarketplacePayments">-</td>
+                        </tr>
+                        <tr>
                             <td class="text-muted">Terdaftar Pada</td>
                             <td id="detailMarketplaceTerdaftar">-</td>
                         </tr>
@@ -418,6 +467,11 @@
                 document.getElementById('editMarketplaceStatus').value = this.dataset.status || 'panding';
                 document.getElementById('editMarketplaceIdUser').value = this.dataset.idUser || '';
                 document.getElementById('editMarketplaceDeskripsi').value = this.dataset.deskripsi || '';
+
+                const payments = JSON.parse(this.dataset.payments || '[]');
+                document.querySelectorAll('.edit-m-pm-checkbox').forEach(cb => {
+                    cb.checked = payments.includes(cb.value);
+                });
             });
         });
 
@@ -431,6 +485,14 @@
                 document.getElementById('detailMarketplaceProduk').textContent = (this.dataset.produkCount || '0') + ' produk';
                 document.getElementById('detailMarketplaceTerdaftar').textContent = this.dataset.terdaftar || '-';
                 document.getElementById('detailMarketplaceDeskripsi').textContent = this.dataset.deskripsi || '-';
+
+                const payments = JSON.parse(this.dataset.payments || '[]');
+                const paymentsTd = document.getElementById('detailMarketplacePayments');
+                if (payments && payments.length > 0) {
+                    paymentsTd.innerHTML = payments.map(p => `<span class="badge bg-light text-dark border me-1">${p}</span>`).join('');
+                } else {
+                    paymentsTd.textContent = '-';
+                }
 
                 const status = this.dataset.status || 'panding';
                 let statusBadge = '<span class="pill warning">Pending</span>';

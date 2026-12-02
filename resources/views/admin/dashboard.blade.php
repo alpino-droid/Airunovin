@@ -205,7 +205,7 @@
             </div>
             <div class="panel-body">
                 <ul class="activity-list">
-                    @forelse($clubs->take(2) as $latestClub)
+                    @forelse(($latestClubs ?? $clubs)->take(2) as $latestClub)
                         <li class="activity-item">
                             <span class="dot blue"></span>
                             <div>
@@ -216,7 +216,7 @@
                     @empty
                     @endforelse
 
-                    @forelse($events->take(2) as $latestEvent)
+                    @forelse(($latestEvents ?? $events)->take(2) as $latestEvent)
                         <li class="activity-item">
                             <span class="dot green"></span>
                             <div>
@@ -237,15 +237,18 @@
     <div class="panel-header d-flex justify-content-between align-items-center flex-wrap gap-2">
         <div class="d-flex align-items-center gap-3">
             <h2 class="panel-title">{{ __('Manajemen Data (CRUD)') }}</h2>
+            @php
+                $isClubTabActive = request()->has('clubs_page') && !request()->has('events_page');
+            @endphp
             <ul class="nav nav-pills" id="crudTabs" role="tablist">
                 <li class="nav-item" role="presentation">
-                    <button class="nav-link active py-1 px-3" id="tab-events" data-bs-toggle="pill" data-bs-target="#content-events" type="button" role="tab" aria-controls="content-events" aria-selected="true">
-                        Event ({{ count($events) }})
+                    <button class="nav-link {{ !$isClubTabActive ? 'active' : '' }} py-1 px-3" id="tab-events" data-bs-toggle="pill" data-bs-target="#content-events" type="button" role="tab" aria-controls="content-events" aria-selected="{{ !$isClubTabActive ? 'true' : 'false' }}">
+                        Event ({{ $events instanceof \Illuminate\Pagination\LengthAwarePaginator ? $events->total() : count($events) }})
                     </button>
                 </li>
                 <li class="nav-item" role="presentation">
-                    <button class="nav-link py-1 px-3" id="tab-clubs" data-bs-toggle="pill" data-bs-target="#content-clubs" type="button" role="tab" aria-controls="content-clubs" aria-selected="false">
-                        Club ({{ count($clubs) }})
+                    <button class="nav-link {{ $isClubTabActive ? 'active' : '' }} py-1 px-3" id="tab-clubs" data-bs-toggle="pill" data-bs-target="#content-clubs" type="button" role="tab" aria-controls="content-clubs" aria-selected="{{ $isClubTabActive ? 'true' : 'false' }}">
+                        Club ({{ $clubs instanceof \Illuminate\Pagination\LengthAwarePaginator ? $clubs->total() : count($clubs) }})
                     </button>
                 </li>
             </ul>
@@ -264,14 +267,14 @@
         <div class="tab-content" id="crudTabsContent">
             
             {{-- TAB 1: CRUD EVENT --}}
-            <div class="tab-pane fade show active" id="content-events" role="tabpanel" aria-labelledby="tab-events">
+            <div class="tab-pane fade {{ !$isClubTabActive ? 'show active' : '' }}" id="content-events" role="tabpanel" aria-labelledby="tab-events">
                 <div class="table-responsive">
                     <table class="table mb-0">
                         <thead>
                             <tr>
                                 <th>Nama Event</th>
                                 <th>Penyelenggara</th>
-                                <th>Kota</th>
+                                <th>Kota & Provinsi</th>
                                 <th>Tanggal</th>
                                 <th>HTM</th>
                                 <th class="text-center" style="width: 190px;">Aksi</th>
@@ -286,7 +289,10 @@
                                     </div>
                                 </td>
                                 <td>{{ $event->penyelenggara }}</td>
-                                <td>{{ $event->kota }}</td>
+                                <td>
+                                    <div class="fw-semibold text-dark">{{ $event->kota ?: '-' }}</div>
+                                    <small class="text-muted">{{ $event->provinsi ?? '-' }}</small>
+                                </td>
                                 <td>{{ \Carbon\Carbon::parse($event->tanggal)->format('d M Y') }}</td>
                                 <td>
                                     @if($event->htm)
@@ -303,6 +309,7 @@
                                             data-penyelenggara="{{ $event->penyelenggara }}"
                                             data-tanggal="{{ \Carbon\Carbon::parse($event->tanggal)->format('Y-m-d') }}"
                                             data-kota="{{ $event->kota }}"
+                                            data-provinsi="{{ $event->provinsi ?? '-' }}"
                                             data-lokasi="{{ $event->lokasi ?? '-' }}"
                                             data-htm="{{ $event->htm ?? 0 }}"
                                             data-kelas="{{ $event->kelasPertandingan ?? '-' }}"
@@ -317,8 +324,10 @@
                                             data-penyelenggara="{{ $event->penyelenggara }}"
                                             data-tanggal="{{ \Carbon\Carbon::parse($event->tanggal)->format('Y-m-d') }}"
                                             data-kota="{{ $event->kota }}"
+                                            data-provinsi="{{ $event->provinsi ?? '-' }}"
                                             data-lokasi="{{ $event->lokasi }}"
                                             data-provinsi="{{ $event->id_provinsi }}"
+                                            data-id-kota="{{ $event->id_kota }}"
                                             data-htm="{{ $event->htm }}"
                                             data-kelas="{{ $event->kelasPertandingan }}"
                                             data-sumber="{{ $event->sumber }}"
@@ -343,17 +352,22 @@
                         </tbody>
                     </table>
                 </div>
+                @if($events->hasPages())
+                    <div class="p-3 border-top d-flex justify-content-center">
+                        {{ $events->links('pagination::bootstrap-5') }}
+                    </div>
+                @endif
             </div>
 
             {{-- TAB 2: CRUD CLUB --}}
-            <div class="tab-pane fade" id="content-clubs" role="tabpanel" aria-labelledby="tab-clubs">
+            <div class="tab-pane fade {{ $isClubTabActive ? 'show active' : '' }}" id="content-clubs" role="tabpanel" aria-labelledby="tab-clubs">
                 <div class="table-responsive">
                     <table class="table mb-0">
                         <thead>
                             <tr>
                                 <th>Nama Club</th>
                                 <th>Induk Organisasi</th>
-                                <th>Kota</th>
+                                <th>Kota & Provinsi</th>
                                 <th>Pemilik / User</th>
                                 <th class="text-center" style="width: 190px;">Aksi</th>
                             </tr>
@@ -380,7 +394,8 @@
                                             data-id="{{ $club->id }}"
                                             data-nama="{{ $club->nama }}"
                                             data-induk="{{ $club->induk_organisasi }}"
-                                            data-city="{{ $club->city }}"
+                                            data-city="{{ $club->kota?->kota ?? $club->city }}"
+                                            data-id-kota="{{ $club->id_kota }}"
                                             data-provinsi="{{ $club->id_provinsi }}"
                                             data-gform="{{ $club->gform_link ?? '-' }}"
                                             data-deskripsi="{{ $club->deskripsi }}"
@@ -392,7 +407,8 @@
                                             data-id="{{ $club->id }}"
                                             data-nama="{{ $club->nama }}"
                                             data-induk="{{ $club->induk_organisasi }}"
-                                            data-city="{{ $club->city }}"
+                                            data-city="{{ $club->kota?->kota ?? $club->city }}"
+                                            data-id-kota="{{ $club->id_kota }}"
                                             data-provinsi="{{ $club->id_provinsi }}"
                                             data-gform="{{ $club->gform_link }}"
                                             data-deskripsi="{{ $club->deskripsi }}">
@@ -416,6 +432,11 @@
                         </tbody>
                     </table>
                 </div>
+                @if($clubs->hasPages())
+                    <div class="p-3 border-top d-flex justify-content-center">
+                        {{ $clubs->links('pagination::bootstrap-5') }}
+                    </div>
+                @endif
             </div>
 
         </div>
@@ -451,7 +472,7 @@
                     </div>
                     <div class="col-md-6">
                         <label class="form-label">Provinsi</label>
-                        <select name="id_provinsi" class="form-select">
+                        <select name="id_provinsi" id="dashCreateEventProvinsi" class="form-select" required>
                             <option value="">Pilih Provinsi...</option>
                             @foreach($provinsi as $prov)
                                 <option value="{{ $prov->id }}">{{ $prov->provinsi }}</option>
@@ -460,7 +481,12 @@
                     </div>
                     <div class="col-md-6">
                         <label class="form-label">Kota <span class="text-danger">*</span></label>
-                        <input type="text" name="kota" class="form-control" required placeholder="Contoh: Bandung">
+                        <select name="id_kota" id="dashCreateEventKota" class="form-select" required>
+                            <option value="">Pilih Kota...</option>
+                            @foreach($allKota ?? [] as $k)
+                                <option value="{{ $k->id }}" data-provinsi="{{ $k->id_provinsi }}">{{ $k->kota }}</option>
+                            @endforeach
+                        </select>
                     </div>
                     <div class="col-md-6">
                         <label class="form-label">Lokasi Lengkap</label>
@@ -531,7 +557,12 @@
                     </div>
                     <div class="col-md-6">
                         <label class="form-label">Kota <span class="text-danger">*</span></label>
-                        <input type="text" id="editEventKota" name="kota" class="form-control" required>
+                        <select id="editEventKota" name="id_kota" class="form-select" required>
+                            <option value="">Pilih Kota...</option>
+                            @foreach($allKota ?? [] as $k)
+                                <option value="{{ $k->id }}" data-provinsi="{{ $k->id_provinsi }}">{{ $k->kota }}</option>
+                            @endforeach
+                        </select>
                     </div>
                     <div class="col-md-6">
                         <label class="form-label">Lokasi Lengkap</label>
@@ -595,8 +626,8 @@
                             <td id="detailEventPenyelenggara">-</td>
                         </tr>
                         <tr>
-                            <td class="text-muted">Kota</td>
-                            <td id="detailEventKota">-</td>
+                            <td class="text-muted">Kota & Provinsi</td>
+                            <td id="detailEventWilayah">-</td>
                         </tr>
                         <tr>
                             <td class="text-muted">Lokasi</td>
@@ -653,7 +684,7 @@
                     </div>
                     <div class="col-md-6">
                         <label class="form-label">Provinsi <span class="text-danger">*</span></label>
-                        <select name="id_provinsi" class="form-select" required>
+                        <select name="id_provinsi" id="dashCreateClubProvinsi" class="form-select" required>
                             <option value="">Pilih Provinsi...</option>
                             @foreach($provinsi as $prov)
                                 <option value="{{ $prov->id }}">{{ $prov->provinsi }}</option>
@@ -662,7 +693,12 @@
                     </div>
                     <div class="col-md-6">
                         <label class="form-label">Kota / Daerah <span class="text-danger">*</span></label>
-                        <input type="text" name="city" class="form-control" required placeholder="Contoh: Surabaya">
+                        <select name="id_kota" id="dashCreateClubCity" class="form-select" required>
+                            <option value="">Pilih Kota / Daerah...</option>
+                            @foreach($allKota ?? [] as $k)
+                                <option value="{{ $k->id }}" data-provinsi="{{ $k->id_provinsi }}" data-kota="{{ $k->kota }}">{{ $k->kota }}</option>
+                            @endforeach
+                        </select>
                     </div>
                     <div class="col-12">
                         <label class="form-label">Link Formulir Pendaftaran (GForm / Web)</label>
@@ -717,7 +753,12 @@
                     </div>
                     <div class="col-md-6">
                         <label class="form-label">Kota / Daerah <span class="text-danger">*</span></label>
-                        <input type="text" id="editClubCity" name="city" class="form-control" required>
+                        <select id="editClubCity" name="id_kota" class="form-select" required>
+                            <option value="">Pilih Kota / Daerah...</option>
+                            @foreach($allKota ?? [] as $k)
+                                <option value="{{ $k->id }}" data-provinsi="{{ $k->id_provinsi }}" data-kota="{{ $k->kota }}">{{ $k->kota }}</option>
+                            @endforeach
+                        </select>
                     </div>
                     <div class="col-12">
                         <label class="form-label">Link Formulir Pendaftaran</label>
@@ -765,7 +806,7 @@
                             <td id="detailClubInduk">-</td>
                         </tr>
                         <tr>
-                            <td class="text-muted">Kota</td>
+                            <td class="text-muted">Kota & Provinsi</td>
                             <td id="detailClubCity">-</td>
                         </tr>
                         <tr>
@@ -793,6 +834,36 @@
 @push('scripts')
 <script>
 document.addEventListener('DOMContentLoaded', function() {
+    // --- DYNAMIC PROVINSI -> KOTA FILTERING ---
+    function bindSelectPair(provSelectId, citySelectId, placeholder = 'Pilih Kota...') {
+        const pSel = document.getElementById(provSelectId);
+        const cSel = document.getElementById(citySelectId);
+        if (!pSel || !cSel) return () => {};
+        const allOpts = Array.from(cSel.querySelectorAll('option')).filter(o => o.value !== '');
+
+        function filter(selectedVal = null) {
+            const provId = pSel.value;
+            const activeVal = selectedVal !== null ? selectedVal : cSel.value;
+            cSel.innerHTML = `<option value="">${placeholder}</option>`;
+            allOpts.forEach(opt => {
+                if (!provId || opt.dataset.provinsi === provId) {
+                    const clone = opt.cloneNode(true);
+                    if (clone.value === String(activeVal) || clone.dataset.kota === String(activeVal) || clone.textContent.trim() === String(activeVal)) {
+                        clone.selected = true;
+                    }
+                    cSel.appendChild(clone);
+                }
+            });
+        }
+
+        pSel.addEventListener('change', () => filter());
+        return filter;
+    }
+
+    const filterDashCreateEvent = bindSelectPair('dashCreateEventProvinsi', 'dashCreateEventKota', 'Pilih Kota...');
+    const filterDashEditEvent = bindSelectPair('editEventProvinsi', 'editEventKota', 'Pilih Kota...');
+    const filterDashCreateClub = bindSelectPair('dashCreateClubProvinsi', 'dashCreateClubCity', 'Pilih Kota / Daerah...');
+    const filterDashEditClub = bindSelectPair('editClubProvinsi', 'editClubCity', 'Pilih Kota / Daerah...');
     // --- EVENT: EDIT MODAL ---
     document.querySelectorAll('.btn-edit-event').forEach(btn => {
         btn.addEventListener('click', function() {
@@ -803,9 +874,12 @@ document.addEventListener('DOMContentLoaded', function() {
             document.getElementById('editEventNama').value = this.dataset.nama || '';
             document.getElementById('editEventTanggal').value = this.dataset.tanggal || '';
             document.getElementById('editEventPenyelenggara').value = this.dataset.penyelenggara || '';
-            document.getElementById('editEventKota').value = this.dataset.kota || '';
+            const provId = this.dataset.provinsi || '';
+            const kotaId = this.dataset.idKota || '';
+            document.getElementById('editEventProvinsi').value = provId;
+            if (typeof filterDashEditEvent === 'function') filterDashEditEvent(kotaId);
             document.getElementById('editEventLokasi').value = this.dataset.lokasi || '';
-            document.getElementById('editEventProvinsi').value = this.dataset.provinsi || '';
+
             document.getElementById('editEventHtm').value = this.dataset.htm || '';
             document.getElementById('editEventKelas').value = this.dataset.kelas || '';
             document.getElementById('editEventSumber').value = this.dataset.sumber || '';
@@ -822,7 +896,10 @@ document.addEventListener('DOMContentLoaded', function() {
             document.getElementById('detailEventNama').textContent = this.dataset.nama || '-';
             document.getElementById('detailEventTanggal').textContent = this.dataset.tanggal || '-';
             document.getElementById('detailEventPenyelenggara').textContent = this.dataset.penyelenggara || '-';
-            document.getElementById('detailEventKota').textContent = this.dataset.kota || '-';
+            const detailWilayah = document.getElementById('detailEventWilayah');
+            if (detailWilayah) {
+                detailWilayah.textContent = (this.dataset.kota || '-') + ' (' + (this.dataset.provinsi || '-') + ')';
+            }
             document.getElementById('detailEventLokasi').textContent = this.dataset.lokasi || '-';
             
             const htm = parseInt(this.dataset.htm, 10);
@@ -860,8 +937,11 @@ document.addEventListener('DOMContentLoaded', function() {
 
             document.getElementById('editClubNama').value = this.dataset.nama || '';
             document.getElementById('editClubInduk').value = this.dataset.induk || '';
-            document.getElementById('editClubCity').value = this.dataset.city || '';
-            document.getElementById('editClubProvinsi').value = this.dataset.provinsi || '';
+            const clubProv = this.dataset.provinsi || '';
+            const clubCity = this.dataset.idKota || this.dataset.city || '';
+            document.getElementById('editClubProvinsi').value = clubProv;
+            if (typeof filterDashEditClub === 'function') filterDashEditClub(clubCity);
+
             document.getElementById('editClubGform').value = this.dataset.gform || '';
             document.getElementById('editClubDeskripsi').value = this.dataset.deskripsi || '';
 

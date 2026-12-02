@@ -4,13 +4,14 @@ namespace Database\Factories;
 
 use App\Models\Club;
 use App\Models\Provinsi;
+use App\Models\Kota;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
 /**
  * @extends Factory<Club>
  */
-class clubFactory extends Factory
+class ClubFactory extends Factory
 {
     protected $model = Club::class;
 
@@ -83,17 +84,22 @@ class clubFactory extends Factory
     {
         $club = fake()->randomElement(self::indonesianClubs());
         $provinsi = Provinsi::where('provinsi', 'like', '%' . $club['provinsi_nama'] . '%')->first();
+        $kota = Kota::where('kota', 'like', '%' . $club['city'] . '%')->first();
 
         return [
-            'id_user' => User::factory(),
+            'id_user' => User::inRandomOrder()->value('id') ?? User::factory(),
             'nama' => $club['nama'],
             'induk_organisasi' => $club['induk_organisasi'],
-            'id_provinsi' => $provinsi ? (string)$provinsi->id : '1',
-            'city' => $club['city'],
+            'id_provinsi' => $provinsi ? (string)$provinsi->id : ($kota ? (string)$kota->id_provinsi : '1'),
+            'id_kota' => $kota?->id,
             'deskripsi' => $club['deskripsi'],
             'gform_link' => $club['gform_link'],
             'logo' => $club['logo'],
             'status' => 'diterima',
         ];
     }
+}
+
+if (!class_exists('Database\Factories\clubFactory')) {
+    class_alias(ClubFactory::class, 'Database\Factories\clubFactory');
 }

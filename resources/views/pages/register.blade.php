@@ -8,7 +8,7 @@
             <div class="col-md-6">
                 <div class="card shadow">
                     <div class="card-header bg-primary text-white text-center">
-                        <h4>{{ __('Register') }}</h4>
+                        <h4 class="mb-0">{{ __('Register') }}</h4>
                     </div>
                     <div class="card-body">
                         @if ($errors->any())
@@ -40,19 +40,6 @@
                                 @enderror
                             </div>
 
-                            <div class="mb-3">
-                                <label for="nama" class="form-label">{{ __('Full Name') }}</label>
-                                <input type="text"
-                                       class="form-control @error('nama') is-invalid @enderror"
-                                       id="nama"
-                                       name="nama"
-                                       value="{{ old('nama') }}"
-                                       placeholder="{{ __('Full Name') }}"
-                                       required>
-                                @error('nama')
-                                    <div class="invalid-feedback">{{ $message }}</div>
-                                @enderror
-                            </div>
 
                             <div class="mb-3">
                                 <label for="email" class="form-label">{{ __('Email Address') }}</label>

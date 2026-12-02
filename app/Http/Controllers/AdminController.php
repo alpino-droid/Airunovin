@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Provinsi;
+use App\Models\Kota;
 use App\Models\Club;
 use App\Models\event;
 use App\Models\Marketplace;
@@ -10,33 +11,106 @@ use App\Models\Product;
 use App\Models\User;
 use App\Models\Notification;
 use Illuminate\Http\Request;
+use Illuminate\Routing\Controllers\HasMiddleware;
+use Illuminate\Routing\Controllers\Middleware;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Storage;
 
-class AdminController extends Controller
+class AdminController extends Controller implements HasMiddleware
 {
+    public static function middleware(): array
+    {
+        return [
+            new Middleware('auth', except: ['login', 'prosesLogin']),
+            new Middleware('admin', except: ['login', 'prosesLogin']),
+        ];
+    }
+
+    public function login()
+    {
+        if (Auth::check() && Auth::user()->isAdmin()) {
+            return redirect()->route('admin.dashboard');
+        }
+
+        return view('admin.login');
+    }
+
+    public function prosesLogin(Request $request)
+    {
+        $request->validate([
+            'login'    => 'required|string',
+            'password' => 'required|string',
+        ]);
+
+        $loginInput = trim($request->input('login'));
+        $fieldType = filter_var($loginInput, FILTER_VALIDATE_EMAIL) ? 'email' : 'username';
+
+        $credentials = [
+            $fieldType => $loginInput,
+            'password' => $request->input('password'),
+        ];
+
+        $remember = $request->boolean('remember');
+
+        if (Auth::attempt($credentials, $remember)) {
+            $user = Auth::user();
+
+            if (!$user->isAdmin()) {
+                Auth::logout();
+                $request->session()->invalidate();
+                $request->session()->regenerateToken();
+
+                return back()
+                    ->withErrors(['login' => 'Akses ditolak. Akun ini tidak memiliki hak akses Administrator.'])
+                    ->withInput($request->only('login'));
+            }
+
+            $request->session()->regenerate();
+
+            return redirect()->intended(route('admin.dashboard'))->with('success', 'Selamat datang di Panel Administrator, ' . ($user->nama ?: $user->username) . '!');
+        }
+
+        return back()
+            ->withErrors(['login' => 'Email/Username atau password Administrator tidak cocok.'])
+            ->withInput($request->only('login'));
+    }
+
+    public function logout(Request $request)
+    {
+        Auth::logout();
+        $request->session()->invalidate();
+        $request->session()->regenerateToken();
+
+        return redirect()->route('admin.login')->with('success', 'Anda telah berhasil logout dari Panel Administrator.');
+    }
+
     public function dashboard(Request $request)
     {
-        $eventQuery = event::with('user');
+        $eventQuery = event::with(['user', 'kota', 'provinsi']);
         $clubQuery = Club::with('user');
 
         if ($request->filled('search') || $request->filled('q')) {
             $s = trim((string) ($request->input('search') ?? $request->input('q')));
             $eventQuery->where(function ($q) use ($s) {
                 $q->where('nama', 'like', "%{$s}%")
-                  ->orWhere('kota', 'like', "%{$s}%")
+                  ->orWhereHas('kota', function ($kq) use ($s) {
+                      $kq->where('kota', 'like', "%{$s}%");
+                  })
                   ->orWhere('penyelenggara', 'like', "%{$s}%");
             });
             $clubQuery->where(function ($q) use ($s) {
                 $q->where('nama', 'like', "%{$s}%")
-                  ->orWhere('city', 'like', "%{$s}%")
+                  ->orWhereHas('kota', fn ($kq) => $kq->where('kota', 'like', "%{$s}%"))
                   ->orWhere('induk_organisasi', 'like', "%{$s}%");
             });
         }
 
-        $events = $eventQuery->orderBy('tanggal', 'desc')->get();
-        $clubs  = $clubQuery->orderBy('created_at', 'desc')->get();
-        $provinsi = Provinsi::orderBy('provinsi')->get();
+        $latestEvents = event::with(['user', 'kota', 'provinsi'])->orderBy('tanggal', 'desc')->take(2)->get();
+        $latestClubs  = Club::with('user')->orderBy('created_at', 'desc')->take(2)->get();
+        $events = $eventQuery->orderBy('tanggal', 'desc')->paginate(15, ['*'], 'events_page')->withQueryString();
+        $clubs  = $clubQuery->orderBy('created_at', 'desc')->paginate(15, ['*'], 'clubs_page')->withQueryString();
+        $provinsi = Provinsi::with('kota')->orderBy('provinsi')->get();
+        $allKota = Kota::orderBy('kota')->get();
         $totalUsers = User::count();
         $totalProducts = Product::count();
 
@@ -157,12 +231,15 @@ class AdminController extends Controller
             'events', 
             'clubs', 
             'provinsi', 
+            'allKota',
             'totalUsers', 
             'totalProducts',
             'availableYears',
             'selectedYear',
             'monthlyTrend',
-            'yearTotalActivity'
+            'yearTotalActivity',
+            'latestEvents',
+            'latestClubs'
         ));
     }
 
@@ -177,8 +254,10 @@ class AdminController extends Controller
             'penyelenggara' => 'required|string|max:255',
             'lokasi' => 'nullable|string|max:255',
             'id_provinsi' => 'nullable|integer',
-            'kota' => 'required|string|max:255',
+            'id_kota' => 'nullable|integer',
+            'kota' => 'nullable|string|max:255',
             'sumber' => 'nullable|string|max:255',
+            'gform_link' => 'nullable|string|max:255',
             'htm' => 'nullable|numeric|min:0',
             'kelasPertandingan' => 'nullable|string|max:255',
             'deskripsi' => 'nullable|string|max:1000',
@@ -187,6 +266,19 @@ class AdminController extends Controller
             'poster.*' => ['image', 'mimes:jpeg,png,jpg,gif,webp', 'max:2048'],
         ]);
 
+        $idKota = $request->input('id_kota');
+        if (!$idKota && $request->filled('kota')) {
+            $kotaName = trim((string) $request->input('kota'));
+            $kotaRecord = Kota::where('kota', $kotaName)->first();
+            if (!$kotaRecord && $request->id_provinsi) {
+                $kotaRecord = Kota::create([
+                    'id_provinsi' => $request->id_provinsi,
+                    'kota' => $kotaName,
+                ]);
+            }
+            $idKota = $kotaRecord?->id;
+        }
+
         $posterPaths = [];
         if ($request->hasFile('poster')) {
             foreach ($request->file('poster') as $file) {
@@ -194,7 +286,7 @@ class AdminController extends Controller
             }
         }
 
-        $userId = Auth::id() ?? User::first()?->id ?? 1;
+        $userId = Auth::id();
 
         event::create([
             'id_user' => $userId,
@@ -203,8 +295,9 @@ class AdminController extends Controller
             'penyelenggara' => $request->penyelenggara,
             'lokasi' => $request->lokasi,
             'id_provinsi' => $request->id_provinsi,
-            'kota' => $request->kota,
+            'id_kota' => $idKota,
             'sumber' => $request->sumber,
+            'gform_link' => $request->gform_link,
             'htm' => $request->htm,
             'kelasPertandingan' => $request->kelasPertandingan,
             'deskripsi' => $request->deskripsi,
@@ -225,8 +318,10 @@ class AdminController extends Controller
             'penyelenggara' => 'required|string|max:255',
             'lokasi' => 'nullable|string|max:255',
             'id_provinsi' => 'nullable|integer',
-            'kota' => 'required|string|max:255',
+            'id_kota' => 'nullable|integer',
+            'kota' => 'nullable|string|max:255',
             'sumber' => 'nullable|string|max:255',
+            'gform_link' => 'nullable|string|max:255',
             'htm' => 'nullable|numeric|min:0',
             'kelasPertandingan' => 'nullable|string|max:255',
             'deskripsi' => 'nullable|string|max:1000',
@@ -234,6 +329,22 @@ class AdminController extends Controller
             'poster' => ['nullable', 'array', 'max:' . event::MAX_POSTERS],
             'poster.*' => ['image', 'mimes:jpeg,png,jpg,gif,webp', 'max:2048'],
         ]);
+
+        $idKota = $request->input('id_kota');
+        if (!$idKota && $request->filled('kota')) {
+            $kotaName = trim((string) $request->input('kota'));
+            $kotaRecord = Kota::where('kota', $kotaName)->first();
+            if (!$kotaRecord && $request->id_provinsi) {
+                $kotaRecord = Kota::create([
+                    'id_provinsi' => $request->id_provinsi,
+                    'kota' => $kotaName,
+                ]);
+            }
+            $idKota = $kotaRecord?->id;
+        }
+
+        $validated['id_kota'] = $idKota;
+        unset($validated['kota']);
 
         if ($request->hasFile('poster')) {
             if (!empty($event->poster) && is_array($event->poster)) {
@@ -277,12 +388,36 @@ class AdminController extends Controller
             'nama' => 'required|string|max:255',
             'induk_organisasi' => 'required|string|max:255',
             'id_provinsi' => 'required|integer',
-            'city' => 'required|string|max:255',
+            'id_kota' => 'nullable|integer',
+            'city' => 'nullable|string|max:255',
             'gform_link' => 'nullable|string|max:500',
             'deskripsi' => 'required|string',
             'status' => 'nullable|in:panding,tolak,diterima',
             'logo' => 'nullable|image|mimes:jpeg,png,jpg,gif,webp|max:2048',
         ]);
+
+        $idKota = $request->input('id_kota');
+        $cityInput = $request->input('city');
+        if ($idKota) {
+            $k = Kota::find($idKota);
+            if ($k) {
+                $validated['id_kota'] = $k->id;
+            }
+        } elseif ($cityInput) {
+            if (is_numeric($cityInput)) {
+                $k = Kota::find((int) $cityInput);
+                if ($k) {
+                    $validated['id_kota'] = $k->id;
+                }
+            } else {
+                $k = Kota::where('kota', trim($cityInput))->first();
+                if (!$k && $request->id_provinsi) {
+                    $k = Kota::create(['id_provinsi' => $request->id_provinsi, 'kota' => trim($cityInput)]);
+                }
+                if ($k) $validated['id_kota'] = $k->id;
+            }
+        }
+        unset($validated['city']);
 
         if ($request->hasFile('logo')) {
             $validated['logo'] = $request->file('logo')->store('club_logos', 'public');
@@ -290,7 +425,7 @@ class AdminController extends Controller
             $validated['logo'] = 'default_club.png';
         }
 
-        $validated['id_user'] = Auth::id() ?? User::first()?->id ?? 1;
+        $validated['id_user'] = Auth::id();
         $validated['status'] = $request->status ?? 'diterima';
 
         Club::create($validated);
@@ -306,12 +441,36 @@ class AdminController extends Controller
             'nama' => 'required|string|max:255',
             'induk_organisasi' => 'required|string|max:255',
             'id_provinsi' => 'required|integer',
-            'city' => 'required|string|max:255',
+            'id_kota' => 'nullable|integer',
+            'city' => 'nullable|string|max:255',
             'gform_link' => 'nullable|string|max:500',
             'deskripsi' => 'required|string',
             'status' => 'nullable|in:panding,tolak,diterima',
             'logo' => 'nullable|image|mimes:jpeg,png,jpg,gif,webp|max:2048',
         ]);
+
+        $idKota = $request->input('id_kota');
+        $cityInput = $request->input('city');
+        if ($idKota) {
+            $k = Kota::find($idKota);
+            if ($k) {
+                $validated['id_kota'] = $k->id;
+            }
+        } elseif ($cityInput) {
+            if (is_numeric($cityInput)) {
+                $k = Kota::find((int) $cityInput);
+                if ($k) {
+                    $validated['id_kota'] = $k->id;
+                }
+            } else {
+                $k = Kota::where('kota', trim($cityInput))->first();
+                if (!$k && $request->id_provinsi) {
+                    $k = Kota::create(['id_provinsi' => $request->id_provinsi, 'kota' => trim($cityInput)]);
+                }
+                if ($k) $validated['id_kota'] = $k->id;
+            }
+        }
+        unset($validated['city']);
 
         if ($request->hasFile('logo')) {
             if ($club->logo && $club->logo !== 'default_club.png') {
@@ -348,8 +507,14 @@ class AdminController extends Controller
             'deskripsi' => 'nullable|string|max:1000',
             'id_user' => 'nullable|integer|exists:users,id',
             'status' => 'nullable|in:panding,tolak,diterima',
+            'payment_methods' => 'nullable|array',
+            'payment_methods.*' => 'in:QRIS,DANA,GoPay,Transfer Bank,COD',
             'logo' => 'nullable|image|mimes:jpeg,png,jpg,gif,webp|max:2048',
         ]);
+
+        if (empty($validated['payment_methods'])) {
+            $validated['payment_methods'] = ['Transfer Bank', 'QRIS', 'COD'];
+        }
 
         if ($request->hasFile('logo')) {
             $validated['logo'] = $request->file('logo')->store('MarketplaceLogo', 'public');
@@ -357,7 +522,7 @@ class AdminController extends Controller
             $validated['logo'] = 'default_marketplace.png';
         }
 
-        $validated['id_user'] = $validated['id_user'] ?? (Auth::id() ?? User::first()?->id ?? 1);
+        $validated['id_user'] = $validated['id_user'] ?? Auth::id();
         $validated['status'] = $request->status ?? 'diterima';
 
         Marketplace::create($validated);
@@ -374,8 +539,14 @@ class AdminController extends Controller
             'deskripsi' => 'nullable|string|max:1000',
             'id_user' => 'nullable|integer|exists:users,id',
             'status' => 'nullable|in:panding,tolak,diterima',
+            'payment_methods' => 'nullable|array',
+            'payment_methods.*' => 'in:QRIS,DANA,GoPay,Transfer Bank,COD',
             'logo' => 'nullable|image|mimes:jpeg,png,jpg,gif,webp|max:2048',
         ]);
+
+        if (empty($validated['payment_methods'])) {
+            $validated['payment_methods'] = ['Transfer Bank', 'QRIS', 'COD'];
+        }
 
         if ($request->hasFile('logo')) {
             if ($marketplace->logo && $marketplace->logo !== 'default_marketplace.png' && Storage::disk('public')->exists($marketplace->logo)) {
@@ -417,32 +588,29 @@ class AdminController extends Controller
             'jenis' => 'nullable|string|max:100',
             'kondisi' => 'required|string|max:100',
             'stok' => 'required|integer|min:0',
-            'lokasi' => 'required|string|max:255',
             'deskripsi' => 'nullable|string|max:1000',
             'status' => 'nullable|in:panding,tolak,diterima',
             'id_marketplace' => 'nullable|integer',
-            'payment_methods' => 'nullable|array',
             'gambar' => 'nullable|image|mimes:jpeg,png,jpg,gif,webp|max:2048',
         ]);
 
-        if (empty($validated['jenis'])) {
-            $validated['jenis'] = $validated['unit'] ?: ($validated['sparepart'] ?: ($validated['aksesoris'] ?: $validated['merk']));
-        }
+        $jenisName = !empty($validated['jenis'])
+            ? $validated['jenis']
+            : ($validated['unit'] ? 'Unit' : ($validated['sparepart'] ? 'Sparepart' : ($validated['aksesoris'] ? 'Aksesoris' : $validated['merk'])));
+        $validated['id_jenis'] = Product::resolveJenisId($jenisName);
+        unset($validated['jenis'], $validated['gambar']);
 
         if ($request->hasFile('gambar')) {
-            $validated['gambar'] = $request->file('gambar')->store('Product', 'public');
+            $path = $request->file('gambar')->store('Product', 'public');
+            $validated['id_gambar'] = Product::createGambarId($path);
         }
 
-        $validated['id_user'] = Auth::id() ?? User::first()?->id ?? 1;
+        $validated['id_user'] = Auth::id();
         $validated['status'] = $request->status ?? 'diterima';
 
         if (empty($validated['id_marketplace'])) {
             $firstMarket = Marketplace::first();
             $validated['id_marketplace'] = $firstMarket?->id ?? 1;
-        }
-
-        if (empty($validated['payment_methods'])) {
-            $validated['payment_methods'] = ['Transfer Bank', 'QRIS'];
         }
 
         Product::create($validated);
@@ -464,27 +632,22 @@ class AdminController extends Controller
             'jenis' => 'nullable|string|max:100',
             'kondisi' => 'required|string|max:100',
             'stok' => 'required|integer|min:0',
-            'lokasi' => 'required|string|max:255',
             'deskripsi' => 'nullable|string|max:1000',
             'status' => 'nullable|in:panding,tolak,diterima',
             'id_marketplace' => 'nullable|integer',
-            'payment_methods' => 'nullable|array',
             'gambar' => 'nullable|image|mimes:jpeg,png,jpg,gif,webp|max:2048',
         ]);
 
-        if (empty($validated['jenis'])) {
-            $validated['jenis'] = $validated['unit'] ?: ($validated['sparepart'] ?: ($validated['aksesoris'] ?: $validated['merk']));
-        }
+        $jenisName = !empty($validated['jenis'])
+            ? $validated['jenis']
+            : ($validated['unit'] ? 'Unit' : ($validated['sparepart'] ? 'Sparepart' : ($validated['aksesoris'] ? 'Aksesoris' : $validated['merk'])));
+        $validated['id_jenis'] = Product::resolveJenisId($jenisName);
+        unset($validated['jenis'], $validated['gambar']);
 
         if ($request->hasFile('gambar')) {
-            if ($product->gambar && Storage::disk('public')->exists($product->gambar)) {
-                Storage::disk('public')->delete($product->gambar);
-            }
-            $validated['gambar'] = $request->file('gambar')->store('Product', 'public');
-        }
-
-        if ($request->has('payment_methods')) {
-            $validated['payment_methods'] = $request->input('payment_methods');
+            $product->deleteGambarFileAndRecord();
+            $path = $request->file('gambar')->store('Product', 'public');
+            $validated['id_gambar'] = Product::createGambarId($path);
         }
 
         $product->update($validated);
@@ -496,9 +659,7 @@ class AdminController extends Controller
     {
         $product = Product::findOrFail($id);
 
-        if ($product->gambar && Storage::disk('public')->exists($product->gambar)) {
-            Storage::disk('public')->delete($product->gambar);
-        }
+        $product->deleteGambarFileAndRecord();
 
         $product->delete();
 
@@ -510,48 +671,60 @@ class AdminController extends Controller
     // ==========================================
     public function club(Request $request)
     {
-        $provinsi = Provinsi::orderBy('provinsi')->get();
-        $query = Club::with('user');
+        $provinsi = Provinsi::with('kota')->orderBy('provinsi')->get();
+        $allKota = Kota::orderBy('kota')->get();
+        $query = Club::with(['user', 'kota', 'provinsi']);
 
         if ($request->filled('province')) {
             $query->where('id_provinsi', $request->integer('province'));
         }
         if ($request->filled('city')) {
-            $query->where('city', $request->string('city'));
+            $cityParam = $request->string('city');
+            $query->whereHas('kota', fn($kq) => $kq->where('kota', $cityParam));
         }
         if ($request->filled('search') || $request->filled('q')) {
             $s = trim((string) ($request->input('search') ?? $request->input('q')));
             $query->where(function ($q) use ($s) {
                 $q->where('nama', 'like', "%{$s}%")
-                  ->orWhere('city', 'like', "%{$s}%")
+                  ->orWhereHas('kota', fn($kq) => $kq->where('kota', 'like', "%{$s}%"))
                   ->orWhere('induk_organisasi', 'like', "%{$s}%");
             });
         }
 
-        $clubs = $query->orderBy('created_at', 'desc')->get();
+        $totalClubs = (clone $query)->count();
+        $clubs = $query->orderBy('created_at', 'desc')->paginate(15)->withQueryString();
         $users = User::all();
-        $cities = Club::query()->whereNotNull('city')->distinct()->orderBy('city')->pluck('city');
+        $cities = Kota::whereHas('clubs')->orderBy('kota')->pluck('kota');
 
-        return view('admin.club', compact('clubs', 'provinsi', 'users', 'cities'));
+        return view('admin.club', compact('clubs', 'provinsi', 'allKota', 'users', 'cities', 'totalClubs'));
     }
 
     public function event(Request $request)
     {
-        $query = event::with('user');
+        $query = event::with(['user', 'kota', 'provinsi']);
 
         if ($request->filled('search') || $request->filled('q')) {
             $s = trim((string) ($request->input('search') ?? $request->input('q')));
             $query->where(function ($q) use ($s) {
                 $q->where('nama', 'like', "%{$s}%")
-                  ->orWhere('kota', 'like', "%{$s}%")
+                  ->orWhereHas('kota', function ($kq) use ($s) {
+                      $kq->where('kota', 'like', "%{$s}%");
+                  })
                   ->orWhere('penyelenggara', 'like', "%{$s}%");
             });
         }
 
-        $events = $query->orderBy('tanggal', 'desc')->get();
-        $provinsi = Provinsi::orderBy('provinsi')->get();
+        $today = now()->toDateString();
+        $totalEvents = (clone $query)->count();
+        $upcomingCount = (clone $query)->where('tanggal', '>=', $today)->count();
+        $pastCount = (clone $query)->where('tanggal', '<', $today)->count();
+        $uniqueCities = (clone $query)->whereNotNull('id_kota')->distinct()->count('id_kota');
 
-        return view('admin.event', compact('events', 'provinsi'));
+        $events = $query->orderBy('tanggal', 'desc')->paginate(15)->withQueryString();
+        $provinsi = Provinsi::with('kota')->orderBy('provinsi')->get();
+        $allKota = Kota::orderBy('kota')->get();
+
+        return view('admin.event', compact('events', 'provinsi', 'allKota', 'totalEvents', 'upcomingCount', 'pastCount', 'uniqueCities'));
     }
 
     public function marketplace(Request $request)
@@ -566,10 +739,17 @@ class AdminController extends Controller
             });
         }
 
-        $marketplaces = $query->orderBy('created_at', 'desc')->get();
+        $totalStores = (clone $query)->count();
+        $pendingStores = (clone $query)->whereIn('status', ['pending', 'panding'])->count();
+        $acceptedStores = (clone $query)->whereIn('status', ['diterima', 'terimakasih'])->count();
+        $rejectedStores = (clone $query)->where('status', 'tolak')->count();
+
+        $marketplaces = $query->orderBy('created_at', 'desc')->paginate(15)->withQueryString();
         $users = User::orderBy('nama')->get();
 
-        return view('admin.marketplace', compact('marketplaces', 'users'));
+        return view('admin.marketplace', compact(
+            'marketplaces', 'users', 'totalStores', 'pendingStores', 'acceptedStores', 'rejectedStores'
+        ));
     }
 
     public function product(Request $request)
@@ -581,21 +761,32 @@ class AdminController extends Controller
             $query->where(function ($q) use ($s) {
                 $q->where('nama', 'like', "%{$s}%")
                   ->orWhere('merk', 'like', "%{$s}%")
-                  ->orWhere('jenis', 'like', "%{$s}%")
-                  ->orWhere('lokasi', 'like', "%{$s}%");
+                  ->orWhereHas('jenisProduct', fn ($jq) => $jq->where('nama', 'like', "%{$s}%"))
+                  ->orWhereHas('user', function ($uq) use ($s) {
+                      $uq->whereHas('kota', fn($kq) => $kq->where('kota', 'like', "%{$s}%"));
+                  });
             });
         }
 
-        $products = $query->orderBy('created_at', 'desc')->get();
+        $totalProducts = (clone $query)->count();
+        $pendingCount = (clone $query)->whereIn('status', ['pending', 'panding'])->count();
+        $acceptedCount = (clone $query)->whereIn('status', ['diterima', 'terimakasih'])->count();
+        $rejectedCount = (clone $query)->where('status', 'tolak')->count();
+
+        $products = $query->orderBy('created_at', 'desc')->paginate(15)->withQueryString();
         $marketplaces = Marketplace::orderBy('nama')->get();
         $users = User::orderBy('nama')->get();
 
-        return view('admin.product', compact('products', 'marketplaces', 'users'));
+        return view('admin.product', compact('products', 'marketplaces', 'users', 'totalProducts', 'pendingCount', 'acceptedCount', 'rejectedCount'));
     }
 
     public function registrasi(Request $request)
     {
         $query = User::query();
+
+        if ($request->filled('status') && in_array($request->status, ['user', 'admin'], true)) {
+            $query->where('status', $request->status);
+        }
 
         if ($request->filled('search') || $request->filled('q')) {
             $s = trim((string) ($request->input('search') ?? $request->input('q')));
@@ -607,8 +798,47 @@ class AdminController extends Controller
             });
         }
 
-        $users = $query->orderBy('created_at', 'desc')->get();
-        return view('admin.registrasi', compact('users'));
+        $totalUsers = User::count();
+        $totalAdmins = User::where('status', 'admin')->count();
+        $totalRegularUsers = User::where('status', 'user')->count();
+        $newUsersThisMonth = User::whereMonth('created_at', now()->month)
+                                  ->whereYear('created_at', now()->year)
+                                  ->count();
+
+        $users = $query->orderBy('created_at', 'desc')->paginate(15)->withQueryString();
+        return view('admin.registrasi', compact('users', 'totalUsers', 'totalAdmins', 'totalRegularUsers', 'newUsersThisMonth'));
+    }
+
+    public function userStatus(Request $request, $id)
+    {
+        $request->validate([
+            'status' => 'required|in:user,admin',
+        ]);
+
+        $user = User::findOrFail($id);
+
+        if (Auth::id() === $user->id && $request->status !== 'admin') {
+            return redirect()->back()->with('error', 'Anda tidak dapat menurunkan status akun admin Anda sendiri.');
+        }
+
+        $user->status = $request->status;
+        $user->save();
+
+        $label = $user->status === 'admin' ? 'Administrator' : 'User';
+        return redirect()->back()->with('success', "Status akun '{$user->nama}' berhasil diubah menjadi {$label}!");
+    }
+
+    public function userDestroy($id)
+    {
+        $user = User::findOrFail($id);
+
+        if (Auth::id() === $user->id) {
+            return redirect()->back()->with('error', 'Anda tidak dapat menghapus akun Anda sendiri.');
+        }
+
+        $user->delete();
+
+        return redirect()->back()->with('success', "Pengguna '{$user->nama}' berhasil dihapus!");
     }
 
     public function settings()
@@ -622,116 +852,164 @@ class AdminController extends Controller
     public function eventStatus(Request $request, $id)
     {
         $request->validate([
-            'status' => 'required|in:panding,tolak,diterima',
+            'status' => 'required|in:pending,panding,tolak,diterima',
         ]);
 
         $event = event::findOrFail($id);
+        $oldStatus = $event->status;
         $event->status = $request->status;
         $event->save();
+
+        $wasAccepted = in_array($oldStatus, ['diterima', 'terimakasih']);
+        $isBanned = $event->status === 'tolak' && $wasAccepted;
 
         try {
             if ($event->id_user) {
                 $isAccepted = $event->status === 'diterima';
+                $title = $isAccepted ? 'Event Disetujui' : ($isBanned ? 'Event Di-banned' : 'Event Ditolak');
+                $message = $isAccepted 
+                    ? "Event '{$event->nama}' Anda telah disetujui oleh admin dan kini tayang ke publik." 
+                    : ($isBanned ? "Event '{$event->nama}' Anda telah di-banned oleh admin." : "Event '{$event->nama}' Anda telah ditolak oleh admin.");
+
                 Notification::create([
                     'id_user' => $event->id_user,
-                    'title' => $isAccepted ? 'Event Disetujui' : 'Event Ditolak',
-                    'message' => "Event '{$event->nama}' Anda telah " . ($isAccepted ? 'disetujui oleh admin dan kini tayang ke publik.' : 'ditolak oleh admin.'),
+                    'title' => $title,
+                    'message' => $message,
                     'type' => $isAccepted ? 'success' : 'danger',
                     'category' => 'all',
                     'link' => route('isiEvent', $event->id),
-                    'icon' => $isAccepted ? 'bi-calendar-check' : 'bi-calendar-x',
+                    'icon' => $isAccepted ? 'bi-calendar-check' : ($isBanned ? 'bi-slash-circle' : 'bi-calendar-x'),
                 ]);
             }
         } catch (\Throwable $e) {}
 
-        $label = $request->status === 'diterima' ? 'diterima (disetujui)' : ($request->status === 'tolak' ? 'ditolak' : 'diubah menjadi pending');
+        $label = $request->status === 'diterima' 
+            ? 'diterima (disetujui)' 
+            : ($isBanned ? 'di-banned' : ($request->status === 'tolak' ? 'ditolak' : 'diubah menjadi pending'));
+
         return redirect()->back()->with('success', "Event '{$event->nama}' berhasil {$label}!");
     }
 
     public function clubStatus(Request $request, $id)
     {
         $request->validate([
-            'status' => 'required|in:panding,tolak,diterima',
+            'status' => 'required|in:pending,panding,tolak,diterima',
         ]);
 
         $club = Club::findOrFail($id);
+        $oldStatus = $club->status;
         $club->status = $request->status;
         $club->save();
+
+        $wasAccepted = in_array($oldStatus, ['diterima', 'terimakasih']);
+        $isBanned = $club->status === 'tolak' && $wasAccepted;
 
         try {
             if ($club->id_user) {
                 $isAccepted = $club->status === 'diterima';
+                $title = $isAccepted ? 'Club Disetujui' : ($isBanned ? 'Club Di-banned' : 'Club Ditolak');
+                $message = $isAccepted 
+                    ? "Club '{$club->nama}' Anda telah disetujui oleh admin dan kini tayang ke publik." 
+                    : ($isBanned ? "Club '{$club->nama}' Anda telah di-banned oleh admin." : "Club '{$club->nama}' Anda telah ditolak oleh admin.");
+
                 Notification::create([
                     'id_user' => $club->id_user,
-                    'title' => $isAccepted ? 'Club Disetujui' : 'Club Ditolak',
-                    'message' => "Club '{$club->nama}' Anda telah " . ($isAccepted ? 'disetujui oleh admin dan kini tayang ke publik.' : 'ditolak oleh admin.'),
+                    'title' => $title,
+                    'message' => $message,
                     'type' => $isAccepted ? 'success' : 'danger',
                     'category' => 'all',
                     'link' => route('isiClub', $club->id),
-                    'icon' => $isAccepted ? 'bi-shield-check' : 'bi-shield-x',
+                    'icon' => $isAccepted ? 'bi-shield-check' : ($isBanned ? 'bi-slash-circle' : 'bi-shield-x'),
                 ]);
             }
         } catch (\Throwable $e) {}
 
-        $label = $request->status === 'diterima' ? 'diterima (disetujui)' : ($request->status === 'tolak' ? 'ditolak' : 'diubah menjadi pending');
+        $label = $request->status === 'diterima' 
+            ? 'diterima (disetujui)' 
+            : ($isBanned ? 'di-banned' : ($request->status === 'tolak' ? 'ditolak' : 'diubah menjadi pending'));
+
         return redirect()->back()->with('success', "Club '{$club->nama}' berhasil {$label}!");
     }
 
     public function marketplaceStatus(Request $request, $id)
     {
         $request->validate([
-            'status' => 'required|in:panding,tolak,diterima',
+            'status' => 'required|in:pending,panding,tolak,diterima',
         ]);
 
         $marketplace = Marketplace::findOrFail($id);
+        $oldStatus = $marketplace->status;
         $marketplace->status = $request->status;
         $marketplace->save();
+
+        $wasAccepted = in_array($oldStatus, ['diterima', 'terimakasih']);
+        $isBanned = $marketplace->status === 'tolak' && $wasAccepted;
 
         try {
             if ($marketplace->id_user) {
                 $isAccepted = $marketplace->status === 'diterima';
+                $title = $isAccepted ? 'Toko Marketplace Disetujui' : ($isBanned ? 'Toko Marketplace Di-banned' : 'Toko Marketplace Ditolak');
+                $message = $isAccepted 
+                    ? "Toko '{$marketplace->nama}' Anda telah disetujui oleh admin dan kini aktif." 
+                    : ($isBanned ? "Toko '{$marketplace->nama}' Anda telah di-banned oleh admin." : "Toko '{$marketplace->nama}' Anda telah ditolak oleh admin.");
+
                 Notification::create([
                     'id_user' => $marketplace->id_user,
-                    'title' => $isAccepted ? 'Toko Marketplace Disetujui' : 'Toko Marketplace Ditolak',
-                    'message' => "Toko '{$marketplace->nama}' Anda telah " . ($isAccepted ? 'disetujui oleh admin dan kini aktif.' : 'ditolak oleh admin.'),
+                    'title' => $title,
+                    'message' => $message,
                     'type' => $isAccepted ? 'success' : 'danger',
                     'category' => 'seller',
                     'link' => route('market', $marketplace->id),
-                    'icon' => $isAccepted ? 'bi-shop' : 'bi-x-circle',
+                    'icon' => $isAccepted ? 'bi-shop' : ($isBanned ? 'bi-slash-circle' : 'bi-x-circle'),
                 ]);
             }
         } catch (\Throwable $e) {}
 
-        $label = $request->status === 'diterima' ? 'diterima (disetujui)' : ($request->status === 'tolak' ? 'ditolak' : 'diubah menjadi pending');
+        $label = $request->status === 'diterima' 
+            ? 'diterima (disetujui)' 
+            : ($isBanned ? 'di-banned' : ($request->status === 'tolak' ? 'ditolak' : 'diubah menjadi pending'));
+
         return redirect()->back()->with('success', "Toko Marketplace '{$marketplace->nama}' berhasil {$label}!");
     }
 
     public function productStatus(Request $request, $id)
     {
         $request->validate([
-            'status' => 'required|in:panding,tolak,diterima',
+            'status' => 'required|in:pending,panding,tolak,diterima',
         ]);
 
         $product = Product::findOrFail($id);
+        $oldStatus = $product->status;
         $product->status = $request->status;
         $product->save();
+
+        $wasAccepted = in_array($oldStatus, ['diterima', 'terimakasih']);
+        $isBanned = $product->status === 'tolak' && $wasAccepted;
 
         try {
             if ($product->id_user) {
                 $isAccepted = $product->status === 'diterima';
+                $title = $isAccepted ? 'Produk Disetujui' : ($isBanned ? 'Produk Di-banned' : 'Produk Ditolak');
+                $message = $isAccepted 
+                    ? "Produk '{$product->nama}' Anda telah disetujui oleh admin dan kini tayang di marketplace." 
+                    : ($isBanned ? "Produk '{$product->nama}' Anda telah di-banned oleh admin." : "Produk '{$product->nama}' Anda telah ditolak oleh admin.");
+
                 Notification::create([
                     'id_user' => $product->id_user,
-                    'title' => $isAccepted ? 'Produk Disetujui' : 'Produk Ditolak',
-                    'message' => "Produk '{$product->nama}' Anda telah " . ($isAccepted ? 'disetujui oleh admin dan kini tayang di marketplace.' : 'ditolak oleh admin.'),
+                    'title' => $title,
+                    'message' => $message,
                     'type' => $isAccepted ? 'success' : 'danger',
                     'category' => 'seller',
                     'link' => route('isiMarketplace', $product->id),
-                    'icon' => $isAccepted ? 'bi-box-seam' : 'bi-x-circle',
+                    'icon' => $isAccepted ? 'bi-box-seam' : ($isBanned ? 'bi-slash-circle' : 'bi-x-circle'),
                 ]);
             }
         } catch (\Throwable $e) {}
 
-        $label = $request->status === 'diterima' ? 'diterima (disetujui)' : ($request->status === 'tolak' ? 'ditolak' : 'diubah menjadi pending');
+        $label = $request->status === 'diterima' 
+            ? 'diterima (disetujui)' 
+            : ($isBanned ? 'di-banned' : ($request->status === 'tolak' ? 'ditolak' : 'diubah menjadi pending'));
+
         return redirect()->back()->with('success', "Produk '{$product->nama}' berhasil {$label}!");
     }
 
@@ -825,7 +1103,7 @@ class AdminController extends Controller
             $eventTermMatches = event::where(function ($sub) use ($significantTerms) {
                 foreach ($significantTerms as $t) {
                     $sub->orWhere('nama', 'like', "%{$t}%")
-                        ->orWhere('kota', 'like', "%{$t}%")
+                        ->orWhereHas('kota', fn($kq) => $kq->where('kota', 'like', "%{$t}%"))
                         ->orWhere('penyelenggara', 'like', "%{$t}%");
                 }
             })->count();
@@ -839,7 +1117,7 @@ class AdminController extends Controller
             $clubTermMatches = Club::where(function ($sub) use ($significantTerms) {
                 foreach ($significantTerms as $t) {
                     $sub->orWhere('nama', 'like', "%{$t}%")
-                        ->orWhere('city', 'like', "%{$t}%")
+                        ->orWhereHas('kota', fn($kq) => $kq->where('kota', 'like', "%{$t}%"))
                         ->orWhere('induk_organisasi', 'like', "%{$t}%");
                 }
             })->count();
@@ -927,30 +1205,31 @@ class AdminController extends Controller
             ]);
         }
 
-        $events = event::where(function ($query) use ($q) {
+        $events = event::with('kota')
+            ->where(function ($query) use ($q) {
                 $query->where('nama', 'like', "%{$q}%")
-                      ->orWhere('kota', 'like', "%{$q}%");
+                      ->orWhereHas('kota', fn($kq) => $kq->where('kota', 'like', "%{$q}%"));
             })
             ->take(3)
-            ->get(['id', 'nama', 'kota', 'status'])
+            ->get(['id', 'nama', 'id_kota', 'status'])
             ->map(fn($e) => [
                 'type' => 'event',
                 'title' => $e->nama,
-                'sub' => $e->kota . ' • Status: ' . $e->status,
+                'sub' => ($e->kota ? (string) $e->kota : '-') . ' • Status: ' . $e->status,
                 'url' => route('admin.event', ['search' => $e->nama]),
                 'icon' => 'bi-calendar-event'
             ]);
 
-        $clubs = Club::where(function ($query) use ($q) {
+        $clubs = Club::with('kota')->where(function ($query) use ($q) {
                 $query->where('nama', 'like', "%{$q}%")
-                      ->orWhere('city', 'like', "%{$q}%");
+                      ->orWhereHas('kota', fn($kq) => $kq->where('kota', 'like', "%{$q}%"));
             })
             ->take(3)
-            ->get(['id', 'nama', 'city', 'status'])
+            ->get(['id', 'nama', 'id_kota', 'status'])
             ->map(fn($c) => [
                 'type' => 'club',
                 'title' => $c->nama,
-                'sub' => $c->city . ' • Status: ' . $c->status,
+                'sub' => ($c->kota?->kota ?? '') . ' • Status: ' . $c->status,
                 'url' => route('admin.club', ['search' => $c->nama]),
                 'icon' => 'bi-shield-shaded'
             ]);
@@ -989,11 +1268,11 @@ class AdminController extends Controller
                       ->orWhere('username', 'like', "%{$q}%");
             })
             ->take(3)
-            ->get(['id', 'nama', 'email'])
+            ->get(['id', 'nama', 'email', 'status'])
             ->map(fn($u) => [
                 'type' => 'user',
                 'title' => $u->nama,
-                'sub' => $u->email,
+                'sub' => $u->email . ' • ' . ucfirst($u->status ?? 'user'),
                 'url' => route('admin.registrasi', ['search' => $u->nama]),
                 'icon' => 'bi-person'
             ]);

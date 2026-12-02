@@ -16,9 +16,13 @@ class clubSeeder extends Seeder
      */
     public function run(): void
     {
-        // 1. Pastikan data master provinsi dan user tersedia
+        // 1. Pastikan data master provinsi, kota, dan user tersedia
         if (Provinsi::count() === 0) {
             $this->call(ProvinsiSeeder::class);
+        }
+
+        if (\App\Models\Kota::count() === 0) {
+            $this->call(KotaSeeder::class);
         }
 
         if (User::count() === 0) {
@@ -58,18 +62,24 @@ class clubSeeder extends Seeder
         // 5. Seed tepat 6 club airsoft dengan logo resmi
         foreach (clubFactory::indonesianClubs() as $index => $clubData) {
             $provinsi = Provinsi::where('provinsi', 'like', '%' . $clubData['provinsi_nama'] . '%')->first();
+            $kota = \App\Models\Kota::where('kota', 'like', '%' . $clubData['city'] . '%')->first();
             $assignedUser = $users[$index % $userCount];
 
-            Club::create([
+            $club = Club::create([
                 'id_user' => $assignedUser->id,
                 'nama' => $clubData['nama'],
                 'induk_organisasi' => $clubData['induk_organisasi'],
-                'id_provinsi' => $provinsi ? (string)$provinsi->id : '1',
-                'city' => $clubData['city'],
+                'id_provinsi' => $provinsi ? (string)$provinsi->id : ($kota ? (string)$kota->id_provinsi : '1'),
+                'id_kota' => $kota?->id,
                 'deskripsi' => $clubData['deskripsi'],
                 'gform_link' => $clubData['gform_link'],
                 'logo' => $clubData['logo'],
                 'status' => 'diterima',
+            ]);
+
+            $assignedUser->update([
+                'id_club' => $club->id,
+                'role_club' => 'pemilik',
             ]);
         }
     }

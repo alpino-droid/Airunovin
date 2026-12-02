@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Laravel\Sanctum\HasApiTokens;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
@@ -9,23 +10,32 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class User extends Authenticatable
 {
-    use HasFactory, Notifiable;
+    use HasApiTokens, HasFactory, Notifiable;
+
+    protected $appends = [
+        'profile_picture_url',
+        'name',
+        'city',
+    ];
 
     /**
      * Kolom yang boleh diisi (mass assignable)
      */
     protected $fillable = [
+        'id_club',
+        'role_club', // enum: 'pemilik', 'member'
         'username',
         'email',
         'password',
         'nama',
+        'name',
         'profile_picture',
         'phone',
         'id_provinsi',
+        'id_kota',
         'province',
-        'city',
         'alamat',
-        // 'role' → TIDAK ADA, karena tidak ada di database
+        'status', // enum: 'user', 'admin'
     ];
 
     /**
@@ -51,18 +61,37 @@ class User extends Authenticatable
     // ACCESSOR
     // ==========================================
 
+    public function getNamaAttribute($value)
+    {
+        return $value ?: $this->username;
+    }
+
+    public function getNameAttribute()
+    {
+        return $this->nama ?: $this->username;
+    }
+
+    public function setNameAttribute($value): void
+    {
+        $this->attributes['nama'] = $value;
+        if (empty($this->attributes['username'])) {
+            $this->attributes['username'] = $value;
+        }
+    }
+
     /**
      * Accessor untuk mendapatkan URL foto profil
      * Default: public/img/blankPhotoProfile.png
      */
     public function getProfilePictureUrlAttribute()
     {
-        // Jika ada foto di database dan file-nya ada di storage
-        if ($this->profile_picture && file_exists(public_path('storage/' . $this->profile_picture))) {
+        if ($this->profile_picture) {
+            if (str_starts_with($this->profile_picture, 'http')) {
+                return $this->profile_picture;
+            }
             return asset('storage/' . $this->profile_picture);
         }
         
-        // Jika tidak ada foto, gunakan default dari public/img/
         return asset('img/blankPhotoProfile.png');
     }
 
@@ -83,8 +112,54 @@ class User extends Authenticatable
         return $this->belongsTo(Provinsi::class, 'id_provinsi');
     }
 
+    public function kota(): \Illuminate\Database\Eloquent\Relations\BelongsTo
+    {
+        return $this->belongsTo(Kota::class, 'id_kota');
+    }
+
+    public function getCityAttribute(): ?string
+    {
+        return $this->kota?->kota;
+    }
+
+    public function setCityAttribute($value): void
+    {
+        if (is_numeric($value)) {
+            $this->attributes['id_kota'] = (int) $value;
+            $k = Kota::find((int) $value);
+            if ($k && (empty($this->attributes['id_provinsi']))) {
+                $this->attributes['id_provinsi'] = $k->id_provinsi;
+            }
+        } elseif (!empty($value)) {
+            $cityName = trim((string) $value);
+            $k = Kota::where('kota', $cityName)->first();
+            if (!$k && !empty($this->attributes['id_provinsi']) && is_numeric($this->attributes['id_provinsi'])) {
+                $k = Kota::create([
+                    'id_provinsi' => (int) $this->attributes['id_provinsi'],
+                    'kota' => $cityName,
+                ]);
+            }
+            if ($k) {
+                $this->attributes['id_kota'] = $k->id;
+            }
+        }
+    }
+
+    public function setIdKotaAttribute($value): void
+    {
+        $this->attributes['id_kota'] = $value ? (int) $value : null;
+    }
+
     /**
-     * Relasi ke Club (sebagai pemilik)
+     * Relasi ke Club tempat user bernaung (sebagai pemilik atau member)
+     */
+    public function club(): \Illuminate\Database\Eloquent\Relations\BelongsTo
+    {
+        return $this->belongsTo(Club::class, 'id_club');
+    }
+
+    /**
+     * Relasi ke Club (sebagai pembuat/pemilik)
      * User memiliki banyak Club
      */
     public function ownedClubs(): HasMany
@@ -120,12 +195,26 @@ class User extends Authenticatable
         return $this->hasMany(ProductPurchase::class, 'id_user')->latest();
     }
 
+    public function forums(): HasMany
+    {
+        return $this->hasMany(Forum::class, 'id_user');
+    }
+
+    public function forumComments(): HasMany
+    {
+        return $this->hasMany(ForumComment::class, 'id_user');
+    }
+
     /**
      * Cek apakah user adalah admin
      */
     public function isAdmin(): bool
     {
-        return $this->email === 'admin@example.com' || $this->id === 1;
+        return ($this->status === 'admin') 
+            || ($this->role === 'admin') 
+            || $this->email === 'admin@example.com' 
+            || $this->email === 'admin@airunovin.com' 
+            || $this->username === 'admin';
     }
 
     /**
@@ -133,7 +222,62 @@ class User extends Authenticatable
      */
     public function isOwnerOf(Club $club): bool
     {
-        return $club->id_user === $this->id;
+        return $club->id_user === $this->id || ($this->id_club === $club->id && $this->role_club === 'pemilik');
+    }
+
+    /**
+     * Cek apakah user adalah pemilik klub aktif
+     */
+    public function isClubOwner(): bool
+    {
+        return $this->role_club === 'pemilik' && !empty($this->id_club);
+    }
+
+    /**
+     * Cek apakah user adalah member klub resmi
+     */
+    public function isClubMember(): bool
+    {
+        return $this->role_club === 'member' && !empty($this->id_club);
+    }
+
+    /**
+     * Cek apakah user sedang dalam status pengajuan (pending) ke klub
+     */
+    public function isPendingClubMember($clubId = null): bool
+    {
+        if ($clubId !== null) {
+            $id = $clubId instanceof Club ? $clubId->id : (int) $clubId;
+            return !empty($this->id_club) && (int) $this->id_club === $id && $this->role_club === 'pending';
+        }
+        return $this->role_club === 'pending' && !empty($this->id_club);
+    }
+
+    /**
+     * Cek apakah user terdaftar resmi di klub tertentu (baik sebagai pemilik atau member)
+     */
+    public function isMemberOfClub($club): bool
+    {
+        $clubId = $club instanceof Club ? $club->id : (int) $club;
+        if (!empty($this->id_club) && (int) $this->id_club === $clubId && in_array($this->role_club, ['pemilik', 'member'])) {
+            return true;
+        }
+        if ($club instanceof Club && $this->isOwnerOf($club)) {
+            return true;
+        }
+        return false;
+    }
+
+    /**
+     * Cek apakah user berhak mengakses forum klub ini
+     * Hanya pemilik klub atau member resmi klub bersangkutan (atau admin)
+     */
+    public function canAccessClubForum(Club $club): bool
+    {
+        if ($this->isAdmin()) {
+            return true;
+        }
+        return $this->isOwnerOf($club) || $this->isMemberOfClub($club);
     }
 
     /**

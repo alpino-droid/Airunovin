@@ -20,7 +20,6 @@ return new class extends Migration
             $table->string('jenis')->nullable();
             $table->string('kondisi');
             $table->unsignedInteger('stok')->default(1);
-            $table->string('lokasi');
             $table->text('deskripsi')->nullable();
             $table->string('gambar')->nullable();
             $table->enum('status', ['panding', 'tolak', 'diterima'])->default('panding');

@@ -21,8 +21,10 @@ class event extends Model
         'penyelenggara',
         'lokasi',
         'id_provinsi',
+        'id_kota',
         'kota',
         'sumber',
+        'gform_link',
         'htm',
         'kelasPertandingan',
         'deskripsi',
@@ -68,6 +70,43 @@ class event extends Model
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class, 'id_user');
+    }
+
+    public function kota(): BelongsTo
+    {
+        return $this->belongsTo(Kota::class, 'id_kota');
+    }
+
+    public function provinsi(): BelongsTo
+    {
+        return $this->belongsTo(Provinsi::class, 'id_provinsi');
+    }
+
+    public function getKotaNameAttribute(): ?string
+    {
+        return $this->kota?->kota;
+    }
+
+    public function setKotaAttribute($value): void
+    {
+        if (is_numeric($value)) {
+            $this->attributes['id_kota'] = (int) $value;
+        } elseif (is_string($value) && trim($value) !== '') {
+            $cityName = trim($value);
+            $provId = $this->attributes['id_provinsi'] ?? null;
+            $kotaRecord = Kota::where('kota', $cityName)->first();
+            if (!$kotaRecord && $provId) {
+                $kotaRecord = Kota::create([
+                    'id_provinsi' => $provId,
+                    'kota' => $cityName,
+                ]);
+            }
+            if ($kotaRecord) {
+                $this->attributes['id_kota'] = $kotaRecord->id;
+            }
+        } elseif ($value === null) {
+            $this->attributes['id_kota'] = null;
+        }
     }
 
     public static function posterValidationRules(): array

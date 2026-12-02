@@ -19,7 +19,7 @@ return new class extends Migration
             $table->string('penyelenggara');
             $table->string('lokasi')->nullable();
             $table->unsignedBigInteger('id_provinsi')->nullable();
-            $table->string('kota');
+            $table->unsignedBigInteger('id_kota')->nullable();
             $table->string('sumber')->nullable();
             $table->integer('htm')->nullable();
             $table->text('deskripsi')->nullable();

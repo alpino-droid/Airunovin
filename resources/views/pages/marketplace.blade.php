@@ -11,16 +11,16 @@
             <div class="col">
                 <form method="GET" action="{{ route('marketplace') }}" class="d-flex flex-wrap gap-2 justify-content-end">
                     <input type="text" name="q" class="form-control" style="max-width: 200px;" placeholder="{{ __('Cari produk / toko...') }}" value="{{ request('q') ?? request('search') }}">
-                    <select name="province" class="form-select" aria-label="{{ __('Province') }}" style="max-width: 170px;">
+                    <select name="province" id="filterMarketProvince" class="form-select" aria-label="{{ __('Province') }}" style="max-width: 170px;">
                         <option value="">{{ __('All Provinces') }}</option>
                         @foreach($provinsi as $prov)
-                            <option value="{{ $prov->provinsi }}" @selected(request('province') == $prov->provinsi)>{{ $prov->provinsi }}</option>
+                            <option value="{{ $prov->provinsi }}" data-id="{{ $prov->id }}" @selected(request('province') == $prov->provinsi)>{{ $prov->provinsi }}</option>
                         @endforeach
                     </select>
-                    <select name="city" class="form-select" aria-label="{{ __('City') }}" style="max-width: 150px;">
+                    <select name="city" id="filterMarketCity" class="form-select" aria-label="{{ __('City') }}" style="max-width: 150px;">
                         <option value="">{{ __('All Cities') }}</option>
-                        @foreach($cities as $city)
-                            <option value="{{ $city }}" @selected(request('city') == $city)>{{ $city }}</option>
+                        @foreach($allKota ?? [] as $k)
+                            <option value="{{ $k->kota }}" data-provinsi="{{ $k->id_provinsi }}" @selected(request('city') == $k->kota)>{{ $k->kota }}</option>
                         @endforeach
                     </select>
                     <button class="btn btn-primary" type="submit">Filter</button>
@@ -130,7 +130,8 @@
                                ->orWhere('deskripsi', 'like', "%{$searchKeyword}%")
                                ->orWhereHas('user', function ($uq) use ($searchKeyword) {
                                    $uq->where('nama', 'like', "%{$searchKeyword}%")
-                                      ->orWhere('city', 'like', "%{$searchKeyword}%");
+                                      ->orWhere('city', 'like', "%{$searchKeyword}%")
+                                      ->orWhereHas('kota', fn($kq) => $kq->where('kota', 'like', "%{$searchKeyword}%"));
                                });
                         })
                         ->with('user')
@@ -179,9 +180,9 @@
                                                 </p>
                                             @endif
                                             <div class="d-flex flex-wrap align-items-center gap-3 small text-muted">
-                                                @if($mStore->user && $mStore->user->city)
+                                                @if($mStore->user && ($mStore->user->kota?->kota ?? $mStore->user->city))
                                                     <span>
-                                                        <i class="bi bi-geo-alt text-danger me-1"></i>{{ $mStore->user->city }}
+                                                        <i class="bi bi-geo-alt text-danger me-1"></i>{{ $mStore->user->kota?->kota ?? $mStore->user->city }}
                                                     </span>
                                                 @endif
                                                 <span>
@@ -263,4 +264,36 @@
             @endforelse
         </div>
     </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', function () {
+            const provSelect = document.getElementById('filterMarketProvince');
+            const citySelect = document.getElementById('filterMarketCity');
+            if (provSelect && citySelect) {
+                const allCityOptions = Array.from(citySelect.querySelectorAll('option')).filter(opt => opt.value !== '');
+                const initialCity = "{{ request('city') }}";
+
+                function filterCities() {
+                    const selectedOpt = provSelect.options[provSelect.selectedIndex];
+                    const provId = selectedOpt ? selectedOpt.dataset.id : '';
+                    const currentCity = citySelect.value;
+                    citySelect.innerHTML = '<option value="">{{ __("All Cities") }}</option>';
+                    allCityOptions.forEach(opt => {
+                        if (!provId || opt.dataset.provinsi === provId) {
+                            const clone = opt.cloneNode(true);
+                            if (clone.value === currentCity || (!currentCity && clone.value === initialCity)) {
+                                clone.selected = true;
+                            }
+                            citySelect.appendChild(clone);
+                        }
+                    });
+                }
+
+                provSelect.addEventListener('change', filterCities);
+                if (provSelect.value) {
+                    filterCities();
+                }
+            }
+        });
+    </script>
 @endsection

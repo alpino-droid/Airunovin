@@ -1,13 +1,13 @@
 @extends('layout/app')
 
-@section('title', $notification->title . ' - Notifikasi')
+@section('title', $notification->title . ' - ' . __('Notifikasi'))
 
 @section('content')
 <div class="container py-4 py-lg-5">
     {{-- Breadcrumb --}}
     <nav aria-label="Breadcrumb" class="mb-4 small">
         <a href="{{ $mode === 'seller' ? route('notifications.seller') : ($mode === 'buyer' ? route('notifications.buyer') : route('notifications')) }}" class="text-decoration-none text-muted">
-            <i class="bi bi-arrow-left me-1"></i> Notifikasi
+            <i class="bi bi-arrow-left me-1"></i> {{ __('Notifikasi') }}
         </a>
         <span class="text-muted mx-2">/</span>
         <span class="text-muted">{{ $notification->type }}</span>
@@ -46,21 +46,21 @@
                     <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 pt-3 border-top">
                         <div class="d-flex gap-2 flex-wrap">
                             <a href="{{ $mode === 'seller' ? route('notifications.seller') : ($mode === 'buyer' ? route('notifications.buyer') : route('notifications')) }}" class="btn btn-outline-secondary">
-                                <i class="bi bi-arrow-left me-1"></i> Kembali ke Notifikasi
+                                <i class="bi bi-arrow-left me-1"></i> {{ __('Kembali ke Notifikasi') }}
                             </a>
 
                             @if($notification->link)
                                 <a href="{{ $notification->link }}" class="btn btn-primary">
-                                    <i class="bi bi-box-arrow-up-right me-1"></i> Buka Halaman Terkait
+                                    <i class="bi bi-box-arrow-up-right me-1"></i> {{ __('Buka Halaman Terkait') }}
                                 </a>
                             @endif
                         </div>
 
-                        <form action="{{ route('notifications.destroy', $notification->id) }}" method="POST" class="d-inline" onsubmit="return confirm('Apakah Anda yakin ingin menghapus notifikasi ini?')">
+                        <form action="{{ route('notifications.destroy', $notification->id) }}" method="POST" class="d-inline" onsubmit="return confirm('{{ __('Apakah Anda yakin ingin menghapus notifikasi ini?') }}')">
                             @csrf
                             @method('DELETE')
-                            <button type="submit" class="btn btn-outline-danger" title="Hapus notifikasi ini">
-                                <i class="bi bi-trash me-1"></i> Hapus
+                            <button type="submit" class="btn btn-outline-danger" title="{{ __('Hapus notifikasi ini') }}">
+                                <i class="bi bi-trash me-1"></i> {{ __('Hapus') }}
                             </button>
                         </form>
                     </div>

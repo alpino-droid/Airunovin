@@ -31,30 +31,13 @@ class ProductSeeder extends Seeder
         // 2. Bersihkan produk lama sebelum seeding
         Product::query()->delete();
 
-        // 3. Pastikan minimal ada 1 Marketplace & User untuk mengaitkan produk
-        $marketplaces = Marketplace::with('user')->get();
-
-        if ($marketplaces->isEmpty()) {
-            $user = User::first() ?? User::create([
-                'nama' => 'Admin Marketplace',
-                'username' => 'airsoft_admin',
-                'email' => 'admin.market@airunovin.com',
-                'password' => bcrypt('password'),
-                'phone' => '081234567890',
-                'province' => 'Jawa Barat',
-            ]);
-
-            $marketplace = Marketplace::create([
-                'id_user' => $user->id,
-                'nama' => 'Airunovin Tactical Hub',
-                'deskripsi' => 'Pusat jual beli unit airsoft, sparepart upgrade, dan perlengkapan taktis.',
-                'status' => 'diterima',
-            ]);
-
-            $marketplaces = collect([$marketplace]);
+        // 3. Pastikan minimal ada Marketplace & User untuk mengaitkan produk
+        if (Marketplace::count() === 0) {
+            $this->call(MarketplaceSeeder::class);
         }
 
-        $marketplaceCount = $marketplaces->count();
+        $marketplaces = Marketplace::with('user')->get();
+        $marketplaceCount = max(1, $marketplaces->count());
 
         // 4. Buat produk untuk setiap gambar di katalog lengkap dengan deskripsi yang sesuai
         foreach (ProductFactory::$catalog as $index => $item) {
@@ -69,13 +52,11 @@ class ProductSeeder extends Seeder
                 'unit' => $item['unit'] ?? null,
                 'sparepart' => $item['sparepart'] ?? null,
                 'aksesoris' => $item['aksesoris'] ?? null,
-                'jenis' => $item['jenis'] ?? null,
+                'id_jenis' => Product::resolveJenisId($item['jenis'] ?? null),
                 'kondisi' => $item['kondisi'],
                 'stok' => $item['stok'],
-                'lokasi' => $item['lokasi'],
                 'deskripsi' => $item['deskripsi'],
-                'gambar' => $item['gambar'],
-                'payment_methods' => $item['payment_methods'],
+                'id_gambar' => Product::createGambarId($item['gambar'] ?? null),
                 'status' => 'diterima',
             ]);
         }

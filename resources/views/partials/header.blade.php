@@ -52,19 +52,24 @@
                 <a class="nav-link main-nav-link" aria-current="page" href="{{ route('home') }}">{{ __('Home') }}</a>
             </li>
             <li class="nav-item app-navbar-item">
+                <a class="nav-link main-nav-link" aria-current="page" href="{{ route('marketplace') }}">{{ __('Marketplace') }}</a>
+            </li>
+            <li class="nav-item app-navbar-item">
                 <a class="nav-link main-nav-link" aria-current="page" href="{{ route('club') }}">{{ __('Club') }}</a>
             </li>
             <li class="nav-item app-navbar-item">
                 <a class="nav-link main-nav-link" aria-current="page" href="{{ route('event') }}">{{ __('Event') }}</a>
             </li>
+            
             <li class="nav-item app-navbar-item">
-                <a class="nav-link main-nav-link" aria-current="page" href="{{ route('marketplace') }}">{{ __('Marketplace') }}</a>
+                <a class="nav-link main-nav-link {{ request()->routeIs('forum') ? 'active' : '' }}" aria-current="page" href="{{ route('forum') }}">{{ __('Forum') }}</a>
             </li>
             <li class="nav-item">
                 <a class="nav-link disabled main-nav-separator" aria-disabled="true">|</a>
             </li>
 
             @php
+                \App\Models\Notification::pruneReadOlderThanOneWeek();
                 $headerUnreadCount = \App\Models\Notification::where('id_user', auth()->id())->unread()->count();
                 $headerNotifications = \App\Models\Notification::where('id_user', auth()->id())->orderBy('created_at', 'desc')->take(5)->get();
             @endphp
@@ -126,16 +131,28 @@
             </li>
 
             <li class="nav-item dropdown">
-                <button class="btn btn-link text-dark dropdown-toggle" 
+                <button class="btn btn-link text-dark dropdown-toggle d-flex align-items-center gap-1" 
                         type="button" 
+                        id="languageDropdownHeader"
                         data-bs-toggle="dropdown" 
                         aria-expanded="false"
-                        style="padding: 0 10px; text-decoration: none; color: #333; border: none;">
-                    <i class="fas fa-language"></i> {{ app()->getLocale() === 'id' ? 'ID' : 'EN' }}
+                        style="padding: 6px 10px; text-decoration: none; color: #333; border: none; font-size: 0.9rem; font-weight: 500;">
+                    <i class="bi bi-translate text-dark"></i> 
+                    <span>{{ app()->getLocale() === 'id' ? 'ID' : 'EN' }}</span>
                 </button>
-                <ul class="dropdown-menu dropdown-menu-end">
-                    <li><a class="dropdown-item {{ app()->getLocale() === 'id' ? 'active' : '' }}" href="{{ route('language.switch', ['locale' => 'id']) }}">{{ __('Indonesian') }}</a></li>
-                    <li><a class="dropdown-item {{ app()->getLocale() === 'en' ? 'active' : '' }}" href="{{ route('language.switch', ['locale' => 'en']) }}">{{ __('English') }}</a></li>
+                <ul class="dropdown-menu dropdown-menu-end shadow-sm" aria-labelledby="languageDropdownHeader" style="min-width: 160px; border-radius: 10px; border: none; box-shadow: 0 4px 14px rgba(0,0,0,0.12);">
+                    <li>
+                        <a class="dropdown-item d-flex align-items-center justify-content-between py-2 {{ app()->getLocale() === 'id' ? 'active' : '' }}" href="{{ route('language.switch', ['locale' => 'id']) }}">
+                            <span><x-flag-id /> {{ __('Indonesian') }}</span>
+                            @if(app()->getLocale() === 'id') <i class="bi bi-check2 text-success fw-bold"></i> @endif
+                        </a>
+                    </li>
+                    <li>
+                        <a class="dropdown-item d-flex align-items-center justify-content-between py-2 {{ app()->getLocale() === 'en' ? 'active' : '' }}" href="{{ route('language.switch', ['locale' => 'en']) }}">
+                            <span><x-flag-en /> {{ __('English') }}</span>
+                            @if(app()->getLocale() === 'en') <i class="bi bi-check2 text-success fw-bold"></i> @endif
+                        </a>
+                    </li>
                 </ul>
             </li>
 
@@ -154,7 +171,7 @@
                         aria-expanded="false"
                         style="border: none; background: transparent; padding: 0;">
                     
-                    {{-- ✅ FOTO PROFIL DARI DATABASE --}}
+                    {{-- FOTO PROFIL DARI DATABASE --}}
                     @auth
                         <img src="{{ Auth::user()->profile_picture_url }}" 
                              alt="Profile" 
@@ -176,7 +193,7 @@
                     style="min-width: 180px; padding: 8px 0; border-radius: 8px; box-shadow: 0 4px 12px rgba(0,0,0,0.15); border: none;" 
                     aria-labelledby="dropdownProfile">
                     
-                    {{-- ✅ CEK STATUS LOGIN --}}
+                    {{-- CEK STATUS LOGIN --}}
                     @auth
                         {{-- MENU UNTUK USER YANG SUDAH LOGIN --}}
                         
@@ -187,46 +204,28 @@
                                  style="width: 40px; height: 40px; border-radius: 50%; object-fit: cover; border: 2px solid #ddd;"
                                  onerror="this.src='{{ asset('img/blankPhotoProfile.png') }}'">
                             <div>
-                                <div style="font-weight: bold; color: #333;">{{ Auth::user()->nama }}</div>
+                                <div style="font-weight: bold; color: #333;">{{ Auth::user()->username }}</div>
                                 <div style="font-size: 12px; color: #888;">{{ Auth::user()->email }}</div>
                             </div>
                         </li>
                         
-                        {{-- Menu Profil --}}
-                        <li>
-                            <a class="dropdown-item" href="{{ route('profil') }}" style="padding: 8px 20px;">
-                                <i class="fas fa-user-circle"></i> {{ __('My Profile') }}
-                            </a>
-                        </li>
+                        {{-- Tombol Dashboard --}}
                         <li>
                             <a class="dropdown-item" href="{{ route('dashboard') }}" style="padding: 8px 20px;">
-                                <i class="fas fa-tachometer-alt"></i> {{ __('Dashboard') }}
+                                <i class="fas fa-tachometer-alt me-1"></i> {{ __('Dashboard') }}
                             </a>
                         </li>
-                        <li>
-                            <a class="dropdown-item" href="{{ route('dashboardMarketplace') }}" style="padding: 8px 20px;">
-                                <i class="fas fa-store-alt"></i> {{ __('Marketplace Dashboard') }}
-                            </a>
-                        </li>
-                        <li>
-                            <a class="dropdown-item" href="{{ route('dashboardClub') }}" style="padding: 8px 20px;">
-                                <i class="fas fa-crown"></i> {{ __('Club Dashboard') }}
-                            </a>
-                        </li>
-                        <li>
-                            <a class="dropdown-item" href="{{ route('event.create') }}" style="padding: 8px 20px;">
-                                <i class="fas fa-plus-circle"></i> {{ __('Create Event') }}
-                            </a>
-                        </li>
+
+                        
                         
                         <li><hr class="dropdown-divider" style="margin: 4px 0;"></li>
                         
-                        {{-- ✅ TOMBOL LOGOUT (menggunakan form POST) --}}
+                        {{-- Tombol Logout --}}
                         <li>
                             <form method="POST" action="{{ route('logout') }}" id="logout-form">
                                 @csrf
                                 <button type="submit" class="dropdown-item" style="padding: 8px 20px; color: #dc3545; border: none; background: none; width: 100%; text-align: left;">
-                                    <i class="fas fa-sign-out-alt"></i> {{ __('Logout') }}
+                                    <i class="fas fa-sign-out-alt me-1"></i> {{ __('Logout') }}
                                 </button>
                             </form>
                         </li>

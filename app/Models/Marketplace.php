@@ -16,8 +16,20 @@ class Marketplace extends Model
         'nama',
         'deskripsi',
         'logo',
+        'payment_methods',
+        'shipping_config',
+        'saldo',
         'status',
     ];
+
+    protected function casts(): array
+    {
+        return [
+            'payment_methods' => 'array',
+            'shipping_config' => 'array',
+            'saldo' => 'integer',
+        ];
+    }
 
     public function setStatusAttribute($value): void
     {
@@ -47,5 +59,29 @@ class Marketplace extends Model
             return asset('storage/' . $this->logo);
         }
         return asset('img/balnkLogo.png');
+    }
+
+    public function getPaymentMethodsAttribute($value): array
+    {
+        if (is_string($value)) {
+            $decoded = json_decode($value, true);
+            if (is_array($decoded) && !empty($decoded)) {
+                return $decoded;
+            }
+        }
+        if (is_array($value) && !empty($value)) {
+            return $value;
+        }
+        return ['Transfer Bank', 'QRIS', 'COD'];
+    }
+
+    public function getPaymentMethodsListAttribute(): array
+    {
+        return $this->payment_methods;
+    }
+
+    public function getResolvedShippingConfigAttribute(): array
+    {
+        return \App\Services\ShippingCalculator::resolveMarketplaceConfig($this);
     }
 }

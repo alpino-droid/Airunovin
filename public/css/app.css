@@ -672,3 +672,14 @@ nav svg,
     background-color: #f8fafc;
     border-color: #e2e8f0;
 }
+
+/* Stabilisasi Modal agar tidak bergetar / flickering saat cursor mendekat */
+.modal-dialog {
+    -webkit-transform: translateZ(0);
+    transform: translateZ(0);
+    backface-visibility: hidden;
+    perspective: 1000px;
+}
+.modal-content {
+    backface-visibility: hidden;
+}

@@ -162,13 +162,13 @@ const ProfilManager = {
     validateFile(file) {
         // Validasi tipe file
         if (!this.config.allowedTypes.includes(file.type)) {
-            alert('❌ Format file tidak didukung! Gunakan JPG, PNG, atau GIF.');
+            alert('Format file tidak didukung! Gunakan JPG, PNG, atau GIF.');
             return false;
         }
 
         // Validasi ukuran file
         if (file.size > this.config.maxFileSize) {
-            alert('❌ Ukuran file terlalu besar! Maksimal 2MB.');
+            alert('Ukuran file terlalu besar! Maksimal 2MB.');
             return false;
         }
 
@@ -314,13 +314,13 @@ const ClubManager = {
     validateFile(file) {
         // Validasi tipe file
         if (!this.config.allowedTypes.includes(file.type)) {
-            alert('❌ Format file tidak didukung! Gunakan JPG, PNG, atau GIF.');
+            alert('Format file tidak didukung! Gunakan JPG, PNG, atau GIF.');
             return false;
         }
 
         // Validasi ukuran file
         if (file.size > this.config.maxFileSize) {
-            alert('❌ Ukuran file terlalu besar! Maksimal 2MB.');
+            alert('Ukuran file terlalu besar! Maksimal 2MB.');
             return false;
         }
 
@@ -421,7 +421,7 @@ const EventCardManager = {
      */
     addCard() {
         if (this.getCardCount() >= this.config.maxCards) {
-            alert(`❌ Maksimal ${this.config.maxCards} card!`);
+            alert(`Maksimal ${this.config.maxCards} card!`);
             return;
         }
 
@@ -464,7 +464,7 @@ const EventCardManager = {
         if (!cardItem) return;
 
         if (this.getCardCount() <= 1) {
-            alert('⚠️ Minimal harus ada 1 card!');
+            alert('Minimal harus ada 1 card!');
             return;
         }
 
@@ -483,14 +483,14 @@ const EventCardManager = {
 
         // Validasi tipe file
         if (!file.type.startsWith('image/')) {
-            alert('❌ Hanya file gambar yang diperbolehkan!');
+            alert('Hanya file gambar yang diperbolehkan!');
             inputElement.value = '';
             return;
         }
 
         // Validasi ukuran file (max 2MB)
         if (file.size > 2 * 1024 * 1024) {
-            alert('❌ Ukuran file maksimal 2MB!');
+            alert('Ukuran file maksimal 2MB!');
             inputElement.value = '';
             return;
         }

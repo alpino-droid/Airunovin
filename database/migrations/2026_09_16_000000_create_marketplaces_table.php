@@ -14,6 +14,7 @@ return new class extends Migration
             $table->string('nama');
             $table->text('deskripsi')->nullable();
             $table->string('logo')->nullable();
+            $table->json('payment_methods')->nullable();
             $table->enum('status', ['panding', 'tolak', 'diterima'])->default('panding');
             $table->timestamps();
         });

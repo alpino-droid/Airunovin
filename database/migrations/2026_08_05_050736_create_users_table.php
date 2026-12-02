@@ -13,18 +13,30 @@ return new class extends Migration
     {
         Schema::create('users', function (Blueprint $table) {
             $table->id();
+            $table->unsignedBigInteger('id_club')->nullable();
+            $table->enum('role_club', ['pemilik', 'member'])->nullable();
             $table->string('username')->unique();
             $table->string('email')->unique();
+            $table->timestamp('email_verified_at')->nullable();
             $table->string('password');
-            $table->string('nama');
+            $table->string('nama')->nullable();
             $table->string('profile_picture')->nullable();
             $table->string('phone')->nullable();
-            $table->string('id_provinsi')->nullable();
+            $table->unsignedBigInteger('id_provinsi')->nullable();
+            $table->unsignedBigInteger('id_kota')->nullable();
             $table->string('city')->nullable();
             $table->text('alamat')->nullable();
             $table->rememberToken();
             $table->timestamps();
         });
+
+        if (!Schema::hasTable('password_reset_tokens')) {
+            Schema::create('password_reset_tokens', function (Blueprint $table) {
+                $table->string('email')->primary();
+                $table->string('token');
+                $table->timestamp('created_at')->nullable();
+            });
+        }
     }
 
     /**
@@ -32,6 +44,7 @@ return new class extends Migration
      */
     public function down(): void
     {
+        Schema::dropIfExists('password_reset_tokens');
         Schema::dropIfExists('users');
     }
 };

@@ -16,12 +16,14 @@ return new class extends Migration
             return;
         }
 
-        DB::statement('ALTER TABLE event MODIFY tanggal DATE NULL');
-        DB::statement('ALTER TABLE event MODIFY lokasi VARCHAR(255) NULL');
-        DB::statement('ALTER TABLE event MODIFY sumber VARCHAR(255) NULL');
-        DB::statement('ALTER TABLE event MODIFY htm INT NULL');
-        DB::statement('ALTER TABLE event MODIFY deskripsi TEXT NULL');
-        DB::statement('ALTER TABLE event MODIFY poster JSON NULL');
+        if (DB::getDriverName() === 'mysql') {
+            DB::statement('ALTER TABLE event MODIFY tanggal DATE NULL');
+            DB::statement('ALTER TABLE event MODIFY lokasi VARCHAR(255) NULL');
+            DB::statement('ALTER TABLE event MODIFY sumber VARCHAR(255) NULL');
+            DB::statement('ALTER TABLE event MODIFY htm INT NULL');
+            DB::statement('ALTER TABLE event MODIFY deskripsi TEXT NULL');
+            DB::statement('ALTER TABLE event MODIFY poster JSON NULL');
+        }
     }
 
     /**
@@ -33,11 +35,13 @@ return new class extends Migration
             return;
         }
 
-        DB::statement('ALTER TABLE event MODIFY tanggal VARCHAR(255) NOT NULL');
-        DB::statement('ALTER TABLE event MODIFY lokasi VARCHAR(255) NOT NULL');
-        DB::statement('ALTER TABLE event MODIFY sumber VARCHAR(255) NOT NULL');
-        DB::statement('ALTER TABLE event MODIFY htm INT NOT NULL');
-        DB::statement('ALTER TABLE event MODIFY deskripsi VARCHAR(255) NOT NULL');
-        DB::statement('ALTER TABLE event MODIFY poster VARCHAR(255) NOT NULL');
+        if (DB::getDriverName() === 'mysql') {
+            DB::statement('ALTER TABLE event MODIFY tanggal VARCHAR(255) NOT NULL');
+            DB::statement('ALTER TABLE event MODIFY lokasi VARCHAR(255) NOT NULL');
+            DB::statement('ALTER TABLE event MODIFY sumber VARCHAR(255) NOT NULL');
+            DB::statement('ALTER TABLE event MODIFY htm INT NOT NULL');
+            DB::statement('ALTER TABLE event MODIFY deskripsi VARCHAR(255) NOT NULL');
+            DB::statement('ALTER TABLE event MODIFY poster VARCHAR(255) NOT NULL');
+        }
     }
 };

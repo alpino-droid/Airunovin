@@ -6,6 +6,7 @@ use App\Models\Product;
 use App\Models\Marketplace;
 use App\Models\ProductPurchase;
 use App\Models\Provinsi;
+use App\Models\Kota;
 use App\Models\event;
 use App\Models\Club;
 use Illuminate\Http\Request;
@@ -25,18 +26,33 @@ class HalamanController extends Controller
             });
 
         if ($request->filled('province')) {
-            $query->whereHas('user', fn ($userQuery) => $userQuery->where('province', $request->string('province')));
+            $provVal = $request->string('province');
+            $query->whereHas('user', function ($userQuery) use ($provVal) {
+                if (is_numeric((string)$provVal)) {
+                    $userQuery->where('id_provinsi', (int)$provVal);
+                } else {
+                    $userQuery->where('province', $provVal)
+                              ->orWhereHas('provinsi', fn($pq) => $pq->where('provinsi', $provVal));
+                }
+            });
         }
 
         if ($request->filled('city')) {
-            $query->where('lokasi', 'like', '%' . $request->string('city') . '%');
+            $cityVal = $request->string('city');
+            $query->whereHas('user', function ($userQuery) use ($cityVal) {
+                if (is_numeric((string)$cityVal)) {
+                    $userQuery->where('id_kota', (int)$cityVal);
+                } else {
+                    $userQuery->whereHas('kota', fn($kq) => $kq->where('kota', 'like', "%{$cityVal}%"));
+                }
+            });
         }
 
         // Filter Unit
         if ($request->filled('unit') || $request->string('jenis') === 'unit') {
             $rawUnit = $request->string('unit') ?: 'all';
             if ($rawUnit === 'all') {
-                $query->where(fn ($q) => $q->whereNotNull('unit')->where('unit', '!=', '')->orWhere('jenis', 'like', '%unit%'));
+                $query->where(fn ($q) => $q->whereNotNull('unit')->where('unit', '!=', '')->orWhereHas('jenisProduct', fn ($jq) => $jq->where('nama', 'like', '%unit%')));
             } else {
                 $normalized = strtolower(trim((string) $rawUnit));
                 if (str_contains($normalized, 'shotgun') || str_contains($normalized, 'shootgun')) $normalized = 'shootgun';
@@ -53,7 +69,7 @@ class HalamanController extends Controller
         if ($request->filled('sparepart') || $request->string('jenis') === 'sparepart') {
             $partVal = $request->string('sparepart') ?: 'all';
             if ($partVal === 'all') {
-                $query->where(fn ($q) => $q->whereNotNull('sparepart')->where('sparepart', '!=', '')->orWhere('jenis', 'like', '%sparepart%'));
+                $query->where(fn ($q) => $q->whereNotNull('sparepart')->where('sparepart', '!=', '')->orWhereHas('jenisProduct', fn ($jq) => $jq->where('nama', 'like', '%sparepart%')));
             } else {
                 $query->where(fn ($q) => $q->where('sparepart', 'like', "%{$partVal}%")->orWhere('nama', 'like', "%{$partVal}%"));
             }
@@ -63,7 +79,7 @@ class HalamanController extends Controller
         if ($request->filled('aksesoris') || in_array($request->string('jenis'), ['aksesoris', 'accessories', 'Accessories'])) {
             $accVal = $request->string('aksesoris') ?: 'all';
             if ($accVal === 'all') {
-                $query->where(fn ($q) => $q->whereNotNull('aksesoris')->where('aksesoris', '!=', '')->orWhere('jenis', 'like', '%aksesoris%')->orWhere('jenis', 'like', '%accessories%')->orWhere('jenis', 'like', '%perlengkapan%'));
+                $query->where(fn ($q) => $q->whereNotNull('aksesoris')->where('aksesoris', '!=', '')->orWhereHas('jenisProduct', fn ($jq) => $jq->where('nama', 'like', '%aksesoris%')->orWhere('nama', 'like', '%accessories%')->orWhere('nama', 'like', '%perlengkapan%')));
             } else {
                 $query->where(fn ($q) => $q->where('aksesoris', 'like', "%{$accVal}%")->orWhere('nama', 'like', "%{$accVal}%"));
             }
@@ -89,10 +105,10 @@ class HalamanController extends Controller
 
         if ($request->filled('payment_method')) {
             $pm = $request->string('payment_method');
-            $query->where(function ($q) use ($pm) {
-                $q->whereJsonContains('payment_methods', $pm)
-                  ->orWhere('payment_methods', 'like', "%\"{$pm}\"%")
-                  ->orWhere('payment_methods', 'like', "%{$pm}%");
+            $query->whereHas('marketplace', function ($mq) use ($pm) {
+                $mq->whereJsonContains('payment_methods', $pm)
+                   ->orWhere('payment_methods', 'like', "%\"{$pm}\"%")
+                   ->orWhere('payment_methods', 'like', "%{$pm}%");
             });
         }
 
@@ -104,7 +120,9 @@ class HalamanController extends Controller
                 $q->where('nama', 'like', "%{$keyword}%")
                   ->orWhere('merk', 'like', "%{$keyword}%")
                   ->orWhere('deskripsi', 'like', "%{$keyword}%")
-                  ->orWhere('lokasi', 'like', "%{$keyword}%")
+                  ->orWhereHas('user', function ($uq) use ($keyword) {
+                      $uq->whereHas('kota', fn($kq) => $kq->where('kota', 'like', "%{$keyword}%"));
+                  })
                   ->orWhere('unit', 'like', "%{$keyword}%")
                   ->orWhere('sparepart', 'like', "%{$keyword}%")
                   ->orWhere('aksesoris', 'like', "%{$keyword}%");
@@ -135,16 +153,22 @@ class HalamanController extends Controller
                 $query->orderBy('harga', 'desc');
                 break;
             case 'popular':
-                $query->orderBy('stok', 'desc');
+                $query->withCount('purchases')->orderBy('purchases_count', 'desc')->latest();
                 break;
             default:
                 $query->latest();
                 break;
         }
 
-        $products = $query->latest()->get();
+        $products = $query->get();
         $provinsi = Provinsi::orderBy('provinsi')->get();
-        $cities = Product::query()->where('status', 'diterima')->whereNotNull('lokasi')->distinct()->orderBy('lokasi')->pluck('lokasi');
+        $allKota = Kota::orderBy('kota')->get();
+        $cities = Kota::whereHas('users.products', fn($pq) => $pq->where('status', 'diterima'))
+            ->orderBy('kota')
+            ->pluck('kota');
+        if ($cities->isEmpty()) {
+            $cities = Kota::orderBy('kota')->pluck('kota');
+        }
         $brands = Product::query()->where('status', 'diterima')->whereNotNull('merk')->where('merk', '!=', '')->distinct()->orderBy('merk')->pluck('merk');
 
         $matchingMarketplaces = collect();
@@ -156,7 +180,7 @@ class HalamanController extends Controller
                        ->orWhere('deskripsi', 'like', "%{$keyword}%")
                        ->orWhereHas('user', function ($uq) use ($keyword) {
                            $uq->where('nama', 'like', "%{$keyword}%")
-                              ->orWhere('city', 'like', "%{$keyword}%");
+                              ->orWhereHas('kota', fn($kq) => $kq->where('kota', 'like', "%{$keyword}%"));
                        });
                 })
                 ->with('user')
@@ -165,7 +189,7 @@ class HalamanController extends Controller
                 ->get();
         }
 
-        return view('pages.marketplace', compact('products', 'provinsi', 'cities', 'brands', 'matchingMarketplaces'));
+        return view('pages.marketplace', compact('products', 'provinsi', 'cities', 'brands', 'matchingMarketplaces', 'allKota'));
     }
 
     public function DM()
@@ -179,20 +203,19 @@ class HalamanController extends Controller
         $sellerProductIds = $products->pluck('id')->filter()->values();
 
         $orders = ProductPurchase::query()
+            ->withDetails()
             ->where(function ($q) use ($sellerMarketplaceIds, $sellerProductIds, $sellerId) {
-                $q->where('id_seller', $sellerId);
+                $q->where('product_purchases.id_seller', $sellerId);
                 if ($sellerMarketplaceIds->isNotEmpty()) {
-                    $q->orWhereIn('id_marketplace', $sellerMarketplaceIds);
+                    $q->orWhereIn('product_purchases.id_marketplace', $sellerMarketplaceIds);
                 }
                 if ($sellerProductIds->isNotEmpty()) {
-                    $q->orWhereIn('id_product', $sellerProductIds);
+                    $q->orWhereIn('product_purchases.id_product', $sellerProductIds);
                 }
-                $q->orWhereHas('product', function ($pq) use ($sellerId) {
-                    $pq->where('id_user', $sellerId);
-                });
+                $q->orWhere('products.id_user', $sellerId);
             })
             ->with(['product', 'user'])
-            ->latest()
+            ->latest('product_purchases.created_at')
             ->get();
 
         $totalItemsSold = (int) $orders->sum('jumlah');
@@ -244,15 +267,14 @@ class HalamanController extends Controller
             'aksesoris' => 'nullable|string|max:255',
             'kondisi' => 'required|string|max:100',
             'stok' => 'required|integer|min:0',
-            'lokasi' => 'required|string|max:255',
             'deskripsi' => 'nullable|string|max:1000',
-            'payment_methods' => 'required|array|min:1',
-            'payment_methods.*' => 'in:QRIS,DANA,GoPay,Transfer Bank,COD',
             'gambar' => 'nullable|image|mimes:jpeg,png,jpg,webp|max:2048',
         ]);
 
-        $validated['jenis'] = $validated['unit'] ?: ($validated['sparepart'] ?: ($validated['aksesoris'] ?: $validated['merk']));
+        $jenisName = $validated['unit'] ? 'Unit' : ($validated['sparepart'] ? 'Sparepart' : ($validated['aksesoris'] ? 'Aksesoris' : $validated['merk']));
+        $validated['id_jenis'] = Product::resolveJenisId($jenisName);
 
+        unset($validated['gambar']);
         if ($request->hasFile('gambar')) {
             $productDirectory = public_path('storage/Product');
             File::ensureDirectoryExists($productDirectory);
@@ -260,7 +282,7 @@ class HalamanController extends Controller
             $image = $request->file('gambar');
             $filename = Str::uuid() . '.' . $image->getClientOriginalExtension();
             $image->move($productDirectory, $filename);
-            $validated['gambar'] = 'Product/' . $filename;
+            $validated['id_gambar'] = Product::createGambarId('Product/' . $filename);
         }
 
         $validated['id_user'] = Auth::id();
@@ -340,7 +362,7 @@ class HalamanController extends Controller
             $eventTermMatches = event::where('status', 'diterima')->where(function ($sub) use ($significantTerms) {
                 foreach ($significantTerms as $t) {
                     $sub->orWhere('nama', 'like', "%{$t}%")
-                        ->orWhere('kota', 'like', "%{$t}%")
+                        ->orWhereHas('kota', fn($kq) => $kq->where('kota', 'like', "%{$t}%"))
                         ->orWhere('penyelenggara', 'like', "%{$t}%");
                 }
             })->count();
@@ -354,7 +376,7 @@ class HalamanController extends Controller
             $clubTermMatches = Club::where('status', 'diterima')->where(function ($sub) use ($significantTerms) {
                 foreach ($significantTerms as $t) {
                     $sub->orWhere('nama', 'like', "%{$t}%")
-                        ->orWhere('city', 'like', "%{$t}%")
+                        ->orWhereHas('kota', fn($kq) => $kq->where('kota', 'like', "%{$t}%"))
                         ->orWhere('induk_organisasi', 'like', "%{$t}%");
                 }
             })->count();
@@ -426,32 +448,33 @@ class HalamanController extends Controller
             return response()->json(['events' => [], 'clubs' => [], 'products' => []]);
         }
 
-        $events = event::where('status', 'diterima')
+        $events = event::with('kota')
+            ->where('status', 'diterima')
             ->where(function ($query) use ($q) {
                 $query->where('nama', 'like', "%{$q}%")
-                      ->orWhere('kota', 'like', "%{$q}%");
+                      ->orWhereHas('kota', fn($kq) => $kq->where('kota', 'like', "%{$q}%"));
             })
             ->take(3)
-            ->get(['id', 'nama', 'kota', 'tanggal'])
+            ->get(['id', 'nama', 'id_kota', 'tanggal'])
             ->map(fn($e) => [
                 'type' => 'event',
                 'title' => $e->nama,
-                'sub' => $e->kota . ' • ' . ($e->tanggal ? $e->tanggal->format('d M Y') : ''),
+                'sub' => ($e->kota ? (string) $e->kota : '-') . ' • ' . ($e->tanggal ? $e->tanggal->format('d M Y') : ''),
                 'url' => route('isiEvent', $e->id),
                 'icon' => 'bi-calendar-event'
             ]);
 
-        $clubs = Club::where('status', 'diterima')
+        $clubs = Club::with('kota')->where('status', 'diterima')
             ->where(function ($query) use ($q) {
                 $query->where('nama', 'like', "%{$q}%")
-                      ->orWhere('city', 'like', "%{$q}%");
+                      ->orWhereHas('kota', fn($kq) => $kq->where('kota', 'like', "%{$q}%"));
             })
             ->take(3)
-            ->get(['id', 'nama', 'city', 'induk_organisasi'])
+            ->get(['id', 'nama', 'id_kota', 'induk_organisasi'])
             ->map(fn($c) => [
                 'type' => 'club',
                 'title' => $c->nama,
-                'sub' => $c->city . ' • ' . $c->induk_organisasi,
+                'sub' => ($c->kota?->kota ?? '') . ' • ' . $c->induk_organisasi,
                 'url' => route('isiClub', $c->id),
                 'icon' => 'bi-shield-shaded'
             ]);

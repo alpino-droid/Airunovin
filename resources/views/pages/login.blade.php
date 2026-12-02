@@ -8,7 +8,7 @@
             <div class="col-md-6">
                 <div class="card shadow">
                     <div class="card-header bg-primary text-white text-center">
-                        <h4>{{ __('Login') }}</h4>
+                        <h4 class="mb-0">{{ __('Login') }}</h4>
                     </div>
                     <div class="card-body">
                         @if ($errors->any())

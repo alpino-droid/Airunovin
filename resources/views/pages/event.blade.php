@@ -19,16 +19,16 @@
                 <div class="d-flex gap-2 justify-content-end">
                     <form method="GET" action="{{ route('event') }}" class="d-flex flex-wrap gap-2 justify-content-end">
                         <input type="text" name="search" class="form-control" style="max-width: 200px;" placeholder="{{ __('Cari event...') }}" value="{{ request('search') ?? request('q') }}">
-                        <select name="province" class="form-select" style="max-width: 170px;">
+                        <select name="province" id="filterEventProvince" class="form-select" style="max-width: 170px;">
                             <option value="">{{ __('All Provinces') }}</option>
                             @foreach($provinsi as $prov)
                                 <option value="{{ $prov->id }}" @selected(request('province') == $prov->id)>{{ $prov->provinsi }}</option>
                             @endforeach
                         </select>
-                        <select name="city" class="form-select" style="max-width: 150px;">
+                        <select name="city" id="filterEventCity" class="form-select" style="max-width: 170px;">
                             <option value="">{{ __('All Cities') }}</option>
-                            @foreach($cities as $city)
-                                <option value="{{ $city }}" @selected(request('city') == $city)>{{ $city }}</option>
+                            @foreach($allKota ?? [] as $k)
+                                <option value="{{ $k->kota }}" data-provinsi="{{ $k->id_provinsi }}" @selected(request('city') == $k->kota || request('city') == $k->id)>{{ $k->kota }}</option>
                             @endforeach
                         </select>
                         <button class="btn btn-primary" type="submit">Filter</button>
@@ -80,7 +80,7 @@
                                 <div class="mt-auto pt-2 border-top">
                                     <div class="text-muted">
                                         <span class="d-inline-flex align-items-center justify-content-center rounded bg-light text-muted me-1" style="width: 24px; height: 24px;"><i class="bi bi-geo-alt" aria-hidden="true"></i></span>
-                                        <span>{{ $evt->kota }}</span>
+                                        <span>{{ $evt->kota }}{{ $evt->provinsi ? ', ' . $evt->provinsi : '' }}</span>
                                     </div>
                                 </div>
                             </div>
@@ -97,4 +97,35 @@
             @endforelse
         </div>
     </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', function () {
+            const provSelect = document.getElementById('filterEventProvince');
+            const citySelect = document.getElementById('filterEventCity');
+            if (provSelect && citySelect) {
+                const allCityOptions = Array.from(citySelect.querySelectorAll('option')).filter(opt => opt.value !== '');
+                const initialCity = "{{ request('city') }}";
+
+                function filterCities() {
+                    const provId = provSelect.value;
+                    const currentCity = citySelect.value;
+                    citySelect.innerHTML = '<option value="">{{ __("All Cities") }}</option>';
+                    allCityOptions.forEach(opt => {
+                        if (!provId || opt.dataset.provinsi === provId) {
+                            const clone = opt.cloneNode(true);
+                            if (clone.value === currentCity || (!currentCity && clone.value === initialCity)) {
+                                clone.selected = true;
+                            }
+                            citySelect.appendChild(clone);
+                        }
+                    });
+                }
+
+                provSelect.addEventListener('change', filterCities);
+                if (provSelect.value) {
+                    filterCities();
+                }
+            }
+        });
+    </script>
 @endsection

@@ -35,8 +35,10 @@ return new class extends Migration
                 ->whereNotIn('unit', ['rifle', 'shootgun', 'macinegun', 'sniper', 'handgun'])
                 ->update(['unit' => null]);
 
-            // 2. Ubah tipe kolom unit menjadi enum
-            DB::statement("ALTER TABLE `products` MODIFY COLUMN `unit` ENUM('rifle', 'shootgun', 'macinegun', 'sniper', 'handgun') NULL");
+            // 2. Ubah tipe kolom unit menjadi enum (MySQL only)
+            if (DB::getDriverName() === 'mysql') {
+                DB::statement("ALTER TABLE `products` MODIFY COLUMN `unit` ENUM('rifle', 'shootgun', 'macinegun', 'sniper', 'handgun') NULL");
+            }
         }
     }
 
@@ -46,7 +48,9 @@ return new class extends Migration
     public function down(): void
     {
         if (Schema::hasTable('products') && Schema::hasColumn('products', 'unit')) {
-            DB::statement("ALTER TABLE `products` MODIFY COLUMN `unit` VARCHAR(255) NULL");
+            if (DB::getDriverName() === 'mysql') {
+                DB::statement("ALTER TABLE `products` MODIFY COLUMN `unit` VARCHAR(255) NULL");
+            }
         }
     }
 };

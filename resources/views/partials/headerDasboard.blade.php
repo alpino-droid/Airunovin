@@ -26,17 +26,17 @@
                     aria-labelledby="dropdownLanguageDashboard" 
                     style="min-width: 160px; border-radius: 8px; border: none; box-shadow: 0 4px 12px rgba(0,0,0,0.15);">
                     <li>
-                        <a class="dropdown-item d-flex align-items-center justify-content-between {{ app()->getLocale() === 'id' ? 'active' : '' }}" 
+                        <a class="dropdown-item d-flex align-items-center justify-content-between py-2 {{ app()->getLocale() === 'id' ? 'active' : '' }}" 
                            href="{{ route('language.switch', ['locale' => 'id']) }}">
-                            <span>{{ __('Indonesian') }}</span>
-                            @if(app()->getLocale() === 'id') <i class="bi bi-check2 ms-2"></i> @endif
+                            <span><x-flag-id /> {{ __('Indonesian') }}</span>
+                            @if(app()->getLocale() === 'id') <i class="bi bi-check2 text-success fw-bold ms-2"></i> @endif
                         </a>
                     </li>
                     <li>
-                        <a class="dropdown-item d-flex align-items-center justify-content-between {{ app()->getLocale() === 'en' ? 'active' : '' }}" 
+                        <a class="dropdown-item d-flex align-items-center justify-content-between py-2 {{ app()->getLocale() === 'en' ? 'active' : '' }}" 
                            href="{{ route('language.switch', ['locale' => 'en']) }}">
-                            <span>{{ __('English') }}</span>
-                            @if(app()->getLocale() === 'en') <i class="bi bi-check2 ms-2"></i> @endif
+                            <span><x-flag-en /> {{ __('English') }}</span>
+                            @if(app()->getLocale() === 'en') <i class="bi bi-check2 text-success fw-bold ms-2"></i> @endif
                         </a>
                     </li>
                 </ul>
@@ -88,8 +88,17 @@
                         <li><a class="dropdown-item" href="{{ route('dashboard') }}" style="padding: 8px 20px;">
                             <i class="bi bi-speedometer2 me-1"></i> {{ __('Profile') }}
                         </a></li>
+                        <li><a class="dropdown-item" href="{{ route('buyer.orders') }}" style="padding: 8px 20px;">
+                            <i class="bi bi-bag-check me-1"></i> {{ __('Pesanan Saya (Buyer)') }}
+                        </a></li>
+                        <li><a class="dropdown-item" href="{{ route('dashboard.events') }}" style="padding: 8px 20px;">
+                            <i class="bi bi-calendar-event me-1"></i> {{ __('Events created') }}
+                        </a></li>
                         <li><a class="dropdown-item" href="{{ route('profil') }}" style="padding: 8px 20px;">
                             <i class="bi bi-person-circle me-1"></i> {{ __('Edit Profile') }}
+                        </a></li>
+                        <li><a class="dropdown-item" href="{{ route('marketplace.orders') }}" style="padding: 8px 20px;">
+                            <i class="bi bi-box-seam me-1"></i> {{ __('Pesanan Masuk (Seller)') }}
                         </a></li>
 
                         {{-- Ubah Bahasa (Langsung bisa dipilih tanpa subdropdown tertutup) --}}
@@ -193,6 +202,16 @@
                             </a>
                         </li>
                         <li class="nav-item">
+                            <a class="nav-link {{ request()->routeIs('buyer.orders*') ? 'active' : '' }}" href="{{ route('buyer.orders') }}" style="padding: 12px 24px; font-weight: 500;">
+                                <i class="bi bi-bag-check me-2"></i> {{ __('Pesanan Saya (Buyer)') }}
+                            </a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link {{ request()->routeIs('dashboard.events*') || request()->routeIs('event.create') || request()->routeIs('event.edit') ? 'active' : '' }}" href="{{ route('dashboard.events') }}" style="padding: 12px 24px; font-weight: 500;">
+                                <i class="bi bi-calendar-event me-2"></i> {{ __('Events created') }}
+                            </a>
+                        </li>
+                        <li class="nav-item">
                             <a class="nav-link {{ request()->routeIs('dashboardClub*') ? 'active' : '' }}" href="{{ route('dashboardClub') }}" style="padding: 12px 24px; font-weight: 500;">
                                 <i class="bi bi-people me-2"></i> {{ __('Profile Club') }}
                             </a>
@@ -202,7 +221,29 @@
                                 <i class="bi bi-shop me-2"></i> {{ __('Marketplace Dashboard') }}
                             </a>
                         </li>
-                        <li><hr style="margin: 8px 16px;"></li>
+                        <li class="nav-item">
+                            <a class="nav-link {{ request()->routeIs('marketplace.orders*') ? 'active' : '' }}" href="{{ route('marketplace.orders') }}" style="padding: 12px 24px; font-weight: 500;">
+                                <i class="bi bi-box-seam me-2"></i> {{ __('Pesanan Masuk (Seller)') }}
+                            </a>
+                        </li>
+
+                        {{-- Switcher Bahasa di Sidebar --}}
+                    <li><hr style="margin: 8px 16px;"></li>
+                    <li class="nav-item" style="padding: 8px 24px 16px 24px;">
+                        <div class="d-flex align-items-center justify-content-between">
+                            <span style="font-size: 13px; font-weight: 500; color: #666;">
+                                <i class="bi bi-translate me-1"></i> {{ __('Language') }}
+                            </span>
+                            <div class="btn-group btn-group-sm" role="group" aria-label="Language switcher">
+                                <a href="{{ route('language.switch', ['locale' => 'id']) }}" 
+                                   class="btn btn-sm {{ app()->getLocale() === 'id' ? 'btn-danger text-white' : 'btn-outline-secondary' }}" 
+                                   style="padding: 2px 8px; font-size: 11px; font-weight: 600;">ID</a>
+                                <a href="{{ route('language.switch', ['locale' => 'en']) }}" 
+                                   class="btn btn-sm {{ app()->getLocale() === 'en' ? 'btn-danger text-white' : 'btn-outline-secondary' }}" 
+                                   style="padding: 2px 8px; font-size: 11px; font-weight: 600;">EN</a>
+                            </div>
+                        </div>
+                    </li>
                         
                         <li class="nav-item">
                             <form method="POST" action="{{ route('logout') }}">
@@ -226,46 +267,8 @@
                         </li>
                         <li><hr style="margin: 8px 16px;"></li>
                     @endauth
-                    
-                    <li><hr style="margin: 8px 16px;"></li>
-                    <li class="nav-item">
-                        <a class="nav-link {{ request()->routeIs('home') ? 'active' : '' }}" href="{{ route('home') }}" style="padding: 12px 24px; font-weight: 500;">
-                            <i class="bi bi-house me-2"></i> {{ __('Home') }}
-                        </a>
-                    </li>
-                    <li class="nav-item">
-                        <a class="nav-link {{ request()->routeIs('club*') ? 'active' : '' }}" href="{{ route('club') }}" style="padding: 12px 24px; font-weight: 500;">
-                            <i class="bi bi-people me-2"></i> {{ __('Club') }}
-                        </a>
-                    </li>
-                    <li class="nav-item">
-                        <a class="nav-link {{ request()->routeIs('event*') ? 'active' : '' }}" href="{{ route('event') }}" style="padding: 12px 24px; font-weight: 500;">
-                            <i class="bi bi-calendar-event me-2"></i> {{ __('Event') }}
-                        </a>
-                    </li>
-                    <li class="nav-item">
-                        <a class="nav-link {{ request()->routeIs('marketplace*') ? 'active' : '' }}" href="{{ route('marketplace') }}" style="padding: 12px 24px; font-weight: 500;">
-                            <i class="bi bi-shop me-2"></i> {{ __('Marketplace') }}
-                        </a>
-                    </li>
 
-                    {{-- Switcher Bahasa di Sidebar --}}
-                    <li><hr style="margin: 8px 16px;"></li>
-                    <li class="nav-item" style="padding: 8px 24px 16px 24px;">
-                        <div class="d-flex align-items-center justify-content-between">
-                            <span style="font-size: 13px; font-weight: 500; color: #666;">
-                                <i class="bi bi-translate me-1"></i> {{ __('Language') }}
-                            </span>
-                            <div class="btn-group btn-group-sm" role="group" aria-label="Language switcher">
-                                <a href="{{ route('language.switch', ['locale' => 'id']) }}" 
-                                   class="btn btn-sm {{ app()->getLocale() === 'id' ? 'btn-danger text-white' : 'btn-outline-secondary' }}" 
-                                   style="padding: 2px 8px; font-size: 11px; font-weight: 600;">ID</a>
-                                <a href="{{ route('language.switch', ['locale' => 'en']) }}" 
-                                   class="btn btn-sm {{ app()->getLocale() === 'en' ? 'btn-danger text-white' : 'btn-outline-secondary' }}" 
-                                   style="padding: 2px 8px; font-size: 11px; font-weight: 600;">EN</a>
-                            </div>
-                        </div>
-                    </li>
+                    
             </ul>
         </aside>
 

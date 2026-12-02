@@ -3,6 +3,8 @@
 namespace Database\Factories;
 
 use App\Models\User;
+use App\Models\Provinsi;
+use App\Models\Kota;
 use Illuminate\Database\Eloquent\Factories\Factory;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
@@ -24,38 +26,35 @@ class UserFactory extends Factory
      */
     public function definition(): array
     {
-        static $nama = [
-            'admin',
-            'User 1',
-            'User 2',
-            'User 3',
-            'User 4',
-            'User 5'
-        ];
-        static $phone = [
-            '081234567890',
-            '081234567891',
-            '081234567892',
-            '081234567893',
-            '081234567894'
-        ];
-        static $city = [
-            'Bandung',
-            'Semarang',
-            'Surabaya',
-            'Denpasar',
-            'Medan'
-        ];
+        $provinsi = Provinsi::inRandomOrder()->first();
+        $kota = null;
+
+        if ($provinsi) {
+            $kota = Kota::where('id_provinsi', $provinsi->id)->inRandomOrder()->first();
+        }
+
         return [
-            'username' => fake()->unique()->username(),
-            'nama' => fake()->randomElement($nama),
+            'username' => fake()->unique()->userName(),
+            'nama' => fake()->name(),
             'email' => fake()->unique()->safeEmail(),
+            'email_verified_at' => now(),
             'password' => static::$password ??= Hash::make('password'),
-            'phone' => fake()->randomElement($phone),
-            'id_provinsi' => fake()->randomElement($provinsiIds ??= \App\Models\Provinsi::query()->pluck('id')->all()),
-            'city' => fake()->randomElement($city),
+            'phone' => '08' . fake()->numerify('##########'),
+            'id_provinsi' => $provinsi?->id,
+            'id_kota' => $kota?->id,
+            'status' => 'user',
             'remember_token' => Str::random(10),
         ];
+    }
+
+    /**
+     * State untuk akun Administrator.
+     */
+    public function admin(): static
+    {
+        return $this->state(fn () => [
+            'status' => 'admin',
+        ]);
     }
 
     /**
@@ -63,7 +62,7 @@ class UserFactory extends Factory
      */
     public function unverified(): static
     {
-        return $this->state(fn (array $attributes) => [
+        return $this->state(fn () => [
             'email_verified_at' => null,
         ]);
     }

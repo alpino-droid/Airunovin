@@ -23,7 +23,7 @@ class Club extends Model
         'deskripsi',
         'logo',
         'id_provinsi',
-        'city',
+        'id_kota',
         'gform_link',
         'id_user',
         'status',
@@ -51,6 +51,81 @@ class Club extends Model
         return $this->belongsTo(User::class, 'id_user');
     }
 
+    /**
+     * Seluruh anggota resmi klub (pemilik + member resmi yang sudah diverifikasi)
+     */
+    public function members(): \Illuminate\Database\Eloquent\Relations\HasMany
+    {
+        return $this->hasMany(User::class, 'id_club')->whereIn('role_club', ['pemilik', 'member']);
+    }
+
+    /**
+     * Hanya member resmi klub
+     */
+    public function regularMembers(): \Illuminate\Database\Eloquent\Relations\HasMany
+    {
+        return $this->hasMany(User::class, 'id_club')->where('role_club', 'member');
+    }
+
+    /**
+     * Calon member yang telah mengajukan pendaftaran dan menunggu verifikasi pemilik
+     */
+    public function pendingMembers(): \Illuminate\Database\Eloquent\Relations\HasMany
+    {
+        return $this->hasMany(User::class, 'id_club')->where('role_club', 'pending');
+    }
+
+    /**
+     * Diskusi forum khusus klub
+     */
+    public function forums(): \Illuminate\Database\Eloquent\Relations\HasMany
+    {
+        return $this->hasMany(Forum::class, 'id_club');
+    }
+
+    public function provinsi(): BelongsTo
+    {
+        return $this->belongsTo(Provinsi::class, 'id_provinsi');
+    }
+
+    public function kota(): BelongsTo
+    {
+        return $this->belongsTo(Kota::class, 'id_kota');
+    }
+
+    public function getCityAttribute($value = null)
+    {
+        return $this->kota?->kota ?? $value;
+    }
+
+    public function setCityAttribute($value): void
+    {
+        if (is_numeric($value)) {
+            $this->attributes['id_kota'] = (int) $value;
+            $k = Kota::find((int) $value);
+            if ($k && (!isset($this->attributes['id_provinsi']) || !$this->attributes['id_provinsi'])) {
+                $this->attributes['id_provinsi'] = $k->id_provinsi;
+            }
+        } elseif (!empty($value)) {
+            $cityName = trim((string) $value);
+            $k = Kota::where('kota', $cityName)->first();
+            if (!$k && !empty($this->attributes['id_provinsi'])) {
+                $k = Kota::create([
+                    'id_provinsi' => $this->attributes['id_provinsi'],
+                    'kota' => $cityName,
+                ]);
+            }
+            if ($k) {
+                $this->attributes['id_kota'] = $k->id;
+            }
+        }
+    }
+
+    public function setIdKotaAttribute($value): void
+    {
+        $this->attributes['id_kota'] = $value ? (int) $value : null;
+    }
+
     // ==========================================
     // ACCESSOR
     // ==========================================
@@ -62,12 +137,13 @@ class Club extends Model
      */
     public function getLogoUrlAttribute()
     {
-        // Cek apakah logo ada di storage
-        if ($this->logo && file_exists(public_path('storage/' . $this->logo))) {
+        if ($this->logo) {
+            if (str_starts_with($this->logo, 'http')) {
+                return $this->logo;
+            }
             return asset('storage/' . $this->logo);
         }
         
-        // Jika tidak ada, return gambar default
         return asset('img/balnkLogo.png');
     }
 

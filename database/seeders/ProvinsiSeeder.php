@@ -53,10 +53,8 @@ class ProvinsiSeeder extends Seeder
             'Sumatera Utara',
         ];
 
-        Provinsi::query()->delete();
-
         foreach ($provinsi as $nama) {
-            Provinsi::create([
+            Provinsi::firstOrCreate([
                 'provinsi' => $nama,
             ]);
         }

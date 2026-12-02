@@ -17,8 +17,37 @@ class userSeeder extends Seeder
             $this->call(ProvinsiSeeder::class);
         }
 
-        $provinsiIds = Provinsi::query()->pluck('id')->all();
-        $defaultProvinsiId = $provinsiIds[0] ?? 1;
+        $defaultProvinsi = Provinsi::where('provinsi', 'DKI Jakarta')->first() ?? Provinsi::first();
+        $defaultProvinsiId = $defaultProvinsi?->id;
+
+        $jakartaKota = \App\Models\Kota::where('kota', 'like', '%Jakarta%')->first();
+        $defaultKotaId = $jakartaKota?->id;
+
+        User::firstOrCreate(
+            ['email' => 'admin@airunovin.com'],
+            [
+                'username' => 'admin',
+                'nama' => 'Administrator',
+                'password' => \Illuminate\Support\Facades\Hash::make('admin123'),
+                'phone' => '081234567890',
+                'id_provinsi' => $defaultProvinsiId,
+                'id_kota' => $defaultKotaId,
+                'status' => 'admin',
+            ]
+        );
+
+        User::firstOrCreate(
+            ['email' => 'user@airunovin.com'],
+            [
+                'username' => 'airsofter_user',
+                'nama' => 'Pengguna Airunovin',
+                'password' => \Illuminate\Support\Facades\Hash::make('password'),
+                'phone' => '081234567891',
+                'id_provinsi' => $defaultProvinsiId,
+                'id_kota' => $defaultKotaId,
+                'status' => 'user',
+            ]
+        );
 
         User::factory(5)->create();
     }

@@ -17,7 +17,7 @@
     if ($cleanPhone && str_starts_with($cleanPhone, '0')) {
         $cleanPhone = '62' . substr($cleanPhone, 1);
     }
-    $storeLocation = $marketplace->user->city ?? $marketplace->user->province ?? ($products->first()?->lokasi ?? 'Indonesia');
+    $storeLocation = $marketplace->user->kota?->kota ?? $marketplace->user->city ?? $marketplace->user->province ?? ($products->first()?->lokasi ?? 'Indonesia');
 @endphp
 
 {{-- ==================== FLASH NOTIFIKASI ==================== --}}

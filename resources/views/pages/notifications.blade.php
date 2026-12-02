@@ -1,6 +1,6 @@
 @extends('layout/app')
 
-@section('title', 'Pusat Notifikasi - Airunovin')
+@section('title', __('Pusat Notifikasi') . ' - Airunovin')
 
 @push('styles')
 <style>
@@ -98,27 +98,27 @@
     {{-- Header Halaman & Filter --}}
     <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
         <div>
-            <p class="text-uppercase text-primary fw-semibold small mb-1">Pemberitahuan</p>
-            <h1 class="h2 fw-bold mb-0">Pusat Notifikasi</h1>
+            <p class="text-uppercase text-primary fw-semibold small mb-1">{{ __('Pemberitahuan') }}</p>
+            <h1 class="h2 fw-bold mb-0">{{ __('Pusat Notifikasi') }}</h1>
         </div>
         <div class="d-flex flex-wrap align-items-center gap-2">
-            <div class="btn-group shadow-sm" role="group" aria-label="Filter notifikasi">
+            <div class="btn-group shadow-sm" role="group" aria-label="{{ __('Filter notifikasi') }}">
                 <a href="{{ route('notifications') }}" class="btn btn-sm {{ $mode === 'all' ? 'btn-primary' : 'btn-outline-primary' }}">
-                    Semua
+                    {{ __('Semua') }}
                 </a>
                 <a href="{{ route('notifications.seller') }}" class="btn btn-sm {{ $mode === 'seller' ? 'btn-primary' : 'btn-outline-primary' }}">
-                    Penjual
+                    {{ __('Penjual') }}
                 </a>
                 <a href="{{ route('notifications.buyer') }}" class="btn btn-sm {{ $mode === 'buyer' ? 'btn-primary' : 'btn-outline-primary' }}">
-                    Pembeli
+                    {{ __('Pembeli') }}
                 </a>
             </div>
 
             @if($unreadTotal > 0)
                 <form action="{{ route('notifications.markAllRead') }}" method="POST" class="d-inline">
                     @csrf
-                    <button type="submit" class="btn btn-sm btn-outline-secondary" title="Tandai semua notifikasi sudah dibaca">
-                        <i class="bi bi-check2-all me-1"></i> Tandai Semua Dibaca
+                    <button type="submit" class="btn btn-sm btn-outline-secondary" title="{{ __('Tandai semua notifikasi sudah dibaca') }}">
+                        <i class="bi bi-check2-all me-1"></i> {{ __('Tandai Semua Dibaca') }}
                     </button>
                 </form>
             @endif
@@ -133,20 +133,20 @@
                     <div class="d-flex justify-content-between align-items-center mb-3">
                         <h5 class="fw-bold mb-0 text-dark">
                             @if($mode === 'seller')
-                                Notifikasi Penjual
+                                {{ __('Notifikasi Penjual') }}
                             @elseif($mode === 'buyer')
-                                Notifikasi Pembeli
+                                {{ __('Notifikasi Pembeli') }}
                             @else
-                                Semua Notifikasi
+                                {{ __('Semua Notifikasi') }}
                             @endif
                         </h5>
                         @if($unreadActive > 0)
                             <span class="badge bg-danger-subtle text-danger rounded-pill px-3 py-2">
-                                {{ $unreadActive }} belum dibaca
+                                {{ $unreadActive }} {{ __('belum dibaca') }}
                             </span>
                         @else
                             <span class="badge bg-light text-muted border rounded-pill px-3 py-1 small">
-                                Semua sudah dibaca
+                                {{ __('Semua sudah dibaca') }}
                             </span>
                         @endif
                     </div>
@@ -157,7 +157,7 @@
                                 <div class="d-flex justify-content-between align-items-start gap-3">
                                     <div class="d-flex align-items-center gap-2 flex-wrap">
                                         @if($item->isUnread())
-                                            <span class="notification-dot" title="Belum dibaca"></span>
+                                            <span class="notification-dot" title="{{ __('Belum dibaca') }}"></span>
                                         @endif
                                         <span class="badge {{ $item->type_badge_class }}">
                                             <i class="bi {{ $item->type_icon }} me-1"></i>{{ $item->type }}
@@ -174,12 +174,12 @@
                                 <div class="d-flex justify-content-between align-items-center pt-2 border-top mt-2">
                                     <div class="d-flex gap-3">
                                         <a href="{{ route('notifications.detail', ['id' => $item->id, 'mode' => $mode]) }}" class="text-primary fw-semibold text-decoration-none small">
-                                            Lihat detail <i class="bi bi-arrow-right"></i>
+                                            {{ __('Lihat detail') }} <i class="bi bi-arrow-right"></i>
                                         </a>
 
                                         @if($item->link)
                                             <a href="{{ $item->link }}" class="text-secondary text-decoration-none small">
-                                                <i class="bi bi-box-arrow-up-right me-1"></i> Buka halaman
+                                                <i class="bi bi-box-arrow-up-right me-1"></i> {{ __('Buka halaman') }}
                                             </a>
                                         @endif
                                     </div>
@@ -187,8 +187,8 @@
                                     @if($item->isUnread())
                                         <form action="{{ route('notifications.markRead', $item->id) }}" method="POST" class="d-inline">
                                             @csrf
-                                            <button type="submit" class="btn btn-link text-muted p-0 text-decoration-none small" title="Tandai telah dibaca">
-                                                <i class="bi bi-check2"></i> Tandai dibaca
+                                            <button type="submit" class="btn btn-link text-muted p-0 text-decoration-none small" title="{{ __('Tandai telah dibaca') }}">
+                                                <i class="bi bi-check2"></i> {{ __('Tandai dibaca') }}
                                             </button>
                                         </form>
                                     @endif
@@ -197,7 +197,7 @@
                         @empty
                             <div class="text-center py-5 text-muted">
                                 <i class="bi bi-bell-slash fs-1 d-block mb-2 text-secondary"></i>
-                                <p class="mb-0">Tidak ada notifikasi dalam kategori ini.</p>
+                                <p class="mb-0">{{ __('Tidak ada notifikasi dalam kategori ini.') }}</p>
                             </div>
                         @endforelse
                     </div>
@@ -216,27 +216,27 @@
         <div class="col-lg-4">
             <div class="card shadow-sm border-0 rounded-4">
                 <div class="card-body p-4">
-                    <h5 class="fw-bold mb-3">Ringkasan Notifikasi</h5>
+                    <h5 class="fw-bold mb-3">{{ __('Ringkasan Notifikasi') }}</h5>
                     <div class="d-grid gap-3">
                         <div class="bg-light rounded-3 p-3 border">
-                            <div class="small text-muted mb-1">Belum Dibaca</div>
+                            <div class="small text-muted mb-1">{{ __('Belum Dibaca') }}</div>
                             <div class="fs-3 fw-bold text-danger">{{ $unreadTotal }}</div>
                         </div>
 
                         <div class="bg-light rounded-3 p-3 border">
-                            <div class="small text-muted mb-1">Total Notifikasi</div>
+                            <div class="small text-muted mb-1">{{ __('Total Notifikasi') }}</div>
                             <div class="fs-3 fw-bold text-primary">{{ $totalNotifications }}</div>
                         </div>
 
                         <div class="bg-light rounded-3 p-3 border">
-                            <div class="small text-muted mb-1">Filter Kategori Aktif</div>
+                            <div class="small text-muted mb-1">{{ __('Filter Kategori Aktif') }}</div>
                             <div class="fs-5 fw-bold text-dark text-capitalize">
                                 @if($mode === 'seller')
-                                    Penjual ({{ $sellerCount }})
+                                    {{ __('Penjual') }} ({{ $sellerCount }})
                                 @elseif($mode === 'buyer')
-                                    Pembeli ({{ $buyerCount }})
+                                    {{ __('Pembeli') }} ({{ $buyerCount }})
                                 @else
-                                    Semua Kategori
+                                    {{ __('Semua Kategori') }}
                                 @endif
                             </div>
                         </div>

@@ -33,11 +33,38 @@
 
         {{-- Tombol +Buat baru dihapus sesuai permintaan user --}}
 
+        {{-- Language Switcher Khusus Admin --}}
+        <div class="dropdown">
+            <button class="btn btn-sm btn-outline-secondary dropdown-toggle d-flex align-items-center gap-1 px-2 py-1 rounded-pill" 
+                    type="button" 
+                    id="adminLangDropdown" 
+                    data-bs-toggle="dropdown" 
+                    aria-expanded="false"
+                    title="{{ __('Ganti Bahasa') }}">
+                <i class="bi bi-translate text-primary"></i>
+                <span class="fw-semibold small">{{ app()->getLocale() === 'id' ? 'ID' : 'EN' }}</span>
+            </button>
+            <ul class="dropdown-menu dropdown-menu-end shadow-sm" aria-labelledby="adminLangDropdown" style="min-width: 150px; border-radius: 10px; border: 1px solid rgba(0,0,0,0.08);">
+                <li>
+                    <a class="dropdown-item d-flex align-items-center justify-content-between py-2 small {{ app()->getLocale() === 'id' ? 'active' : '' }}" href="{{ route('language.switch', ['locale' => 'id']) }}">
+                        <span><x-flag-id /> {{ __('Indonesian') }}</span>
+                        @if(app()->getLocale() === 'id') <i class="bi bi-check2 text-success fw-bold"></i> @endif
+                    </a>
+                </li>
+                <li>
+                    <a class="dropdown-item d-flex align-items-center justify-content-between py-2 small {{ app()->getLocale() === 'en' ? 'active' : '' }}" href="{{ route('language.switch', ['locale' => 'en']) }}">
+                        <span><x-flag-en /> {{ __('English') }}</span>
+                        @if(app()->getLocale() === 'en') <i class="bi bi-check2 text-success fw-bold"></i> @endif
+                    </a>
+                </li>
+            </ul>
+        </div>
+
         <div class="user-pill">
             <div class="avatar">{{ strtoupper(substr(Auth::user()->nama ?? 'AD', 0, 2)) }}</div>
             <div>
                 <div class="fw-bold">{{ Auth::user()->nama ?? 'Admin' }}</div>
-                <small class="text-muted">Super admin</small>
+                <small class="text-muted">{{ ucfirst(Auth::user()->status ?? 'Admin') }}</small>
             </div>
         </div>
     </div>
